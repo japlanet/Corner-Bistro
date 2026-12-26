@@ -33,7 +33,7 @@ const cup = (liquid: S, top = "", col = "#fff"): S =>
   e(31, 53, 24, 6, "#dfe9ec") + p("M48 29c12-3 13 14-2 14", "none") + p("M11 25h40c0 17-6 27-14 27H25c-8 0-14-10-14-27z", col) + q("M15 32c1 9 5 15 9 17-7-2-11-9-12-17z", "#9fb9bf", 0.5) + e(31, 25, 20, 6.5, "#fff") + ne(31, 25.6, 16.5, 4.4, liquid) + top;
 /** Tall glass, 0 = empty. */
 const glass = (liquid: S, top = "", straw = ""): S =>
-  (straw ? l("M38 30L45 4", INK, 5.5) + l("M38 30L45 4", straw, 2.6) : "") + p("M16 14h32l-4 44H20z", "#eaf5f6") + q("M18.4 22h27.2l-3.2 34H21.6z", liquid) + q("M21 24h4l2 29h-3.5z", "#fff", 0.45) + l("M16 14h32l-4 44H20z") + top;
+  (straw ? l("M38 30L45 4", "#8a4a44", 4.4) + l("M38 30L45 4", straw, 2.6) : "") + p("M16 14h32l-4 44H20z", "#eaf5f6") + q("M18.4 22h27.2l-3.2 34H21.6z", liquid) + q("M21 24h4l2 29h-3.5z", "#fff", 0.45) + l("M16 14h32l-4 44H20z", "#8fb3bd", 1.7) + top;
 const ice = (x: number, y: number, a = 0): S => `<rect x="${x}" y="${y}" width="9" height="9" rx="2" fill="#fff" opacity=".75" transform="rotate(${a} ${x + 4} ${y + 4})"/>`;
 
 // -- parts used by several dishes ----------------------------------------------
@@ -78,11 +78,13 @@ const cheeseWedge = p("M6 36L40 14c10 2 17 9 18 20L6 38z", "#fddb74") + p("M6 37
 const butter = p("M12 32l10-10h34l-8 10z", "#fff0a8") + p("M12 32h36v14H12z", "#fbdd62") + p("M48 32l8-10v14l-8 10z", "#e8bf42") + e(32, 50, 27, 5, "#dfe9ec") + p("M12 32h36v15H12z", "#fbdd62") + p("M48 32l8-10v14l-8 11z", "#e8bf42") + l("M24 32v15", "#e0b23a", 1.8);
 const tomato = p("M32 56C16 56 8 47 8 35s10-19 24-19 24 7 24 19-8 21-24 21z", "#e4553d") + q("M14 34c1-6 5-10 11-12-4 4-6 8-7 13z", "#fff", 0.5) + p("M32 19c-6 6-12 5-16 2 5-1 9-3 11-6 2-2 8-2 10 0 2 3 6 5 11 6-4 3-10 4-16-2z", "#5ea145") + l("M32 17l2-9", "#3f7a33", 3.4);
 const onion = p("M32 8c1 9 24 14 24 30 0 12-11 18-24 18S8 50 8 38C8 22 31 17 32 8z", "#c98a52") + l("M32 14c-10 10-14 24-6 41M32 14c10 10 14 24 6 41", "#8f5a30", 2) + q("M15 34c2-6 6-9 11-12-4 6-6 10-7 16z", "#fff", 0.4) + l("M28 57l-3 4M32 57v4M36 57l3 4", "#8f5a30", 1.8);
-const onionRing = (x: number, y: number, rr: number, f: S, k = 5): S => `<circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="${INK}" stroke-width="${k + 3.6}"/><circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="${f}" stroke-width="${k}"/>`;
+const ringPath = (x: number, y: number, rx: number, ry: number, ix: number, iy: number, dy = 0): S =>
+  `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0zM${x - ix} ${y + dy}a${ix} ${iy} 0 1 1 ${ix * 2} 0a${ix} ${iy} 0 1 1 ${-ix * 2} 0z`;
+const onionRing = (x: number, y: number, rr: number, f: S, k = 5): S => p(ringPath(x, y, rr + k / 2, rr + k / 2, rr - k / 2, rr - k / 2), f, 'fill-rule="evenodd"');
 const cornCob = (char = ""): S => at(p("M32 4c9 6 13 18 12 32-1 8-5 14-12 14s-11-6-12-14C19 22 23 10 32 4z", "#fbcf3e") + [14, 21, 28, 35, 42].map((y, i) => dots([[26 - (i % 2), y], [32, y + 1], [38 + (i % 2), y]], 2.2, "#e5a31e")).join("") + char + p("M32 60C18 56 12 42 14 26c8 6 13 14 18 26 5-12 10-20 18-26 2 16-4 30-18 34z", "#79b04e") + l("M20 38c3 7 7 12 12 16M44 38c-3 7-7 12-12 16", "#4b7d35", 2), 0, 0, 1, 28);
 const kernel = (x: number, y: number, a: number): S => `<path d="M${x} ${y - 7}c6 0 8 5 7 9-1 5-13 5-14 0-1-4 1-9 7-9z" fill="#fbcf3e" stroke="${INK}" stroke-width="2" transform="rotate(${a} ${x} ${y})"/>` + ne(x - 1.500, y - 3, 1.6, 1.2, "#fff", 0.8);
 const puff = (x: number, y: number, k = 1, f = "#fff6dc"): S => `<path transform="translate(${x} ${y}) scale(${k})" d="M-7 1c-3-4 0-8 4-7 1-4 8-4 9 0 4 0 6 5 3 7 1 5-5 7-8 5-4 3-9 0-8-5z" fill="${f}" stroke="${INK}" stroke-width="${1.7 / k}"/><circle cx="${x}" cy="${y + 1}" r="${2 * k}" fill="#efb84a" opacity=".8"/>`;
-const popTub = (f = "#fff6dc", top = ""): S => [[18, 22], [28, 17], [39, 18], [48, 23], [23, 12], [34, 9], [43, 12]].map(([x, y]) => puff(x, y, 1.05, f)).join("") + p("M11 26h42l-5 32H16z", "#fff8ee") + q("M12.200 27h6.500l3 30h-5zM26 27h5.500v30h-4zM38.500 27H45l-3.500 30h-4.500z", "#d2504a") + l("M11 26h42l-5 32H16z") + top;
+const popTub = (f = "#fff6dc", top = ""): S => [[18, 22], [28, 17], [39, 18], [48, 23], [23, 12], [34, 9], [43, 12]].map(([x, y]) => puff(x, y, 1.05, f)).join("") + p("M11 26h42l-5 32H16z", "#fff8ee") + q("M12.200 27h6.500l3 30h-5zM26 27h5.500v30h-4zM38.500 27H45l-3.500 30h-4.500z", "#d2504a") + l("M11 26h42l-5 32H16z", "#9c2f2b", 1.6) + top;
 const scoop = (x: number, y: number, rr: number, f: S): S => p(`M${x - rr} ${y}c0-${rr * 1.35} ${rr * 2}-${rr * 1.35} ${rr * 2} 0 1 4-3 5-5 3-2 3-6 3-8 0-2 3-6 2-7 0-3 2-7 1-6-3z`, f) + ne(x - rr * 0.35, y - rr * 0.5, rr * 0.25, rr * 0.18, "#fff", 0.7);
 /** Footed ice cream dish. */
 const coupe = (inside: S, over = ""): S => inside + p("M10 32h44c-1 10-9 17-18 17v5h7v4H21v-4h7v-5c-9 0-17-7-18-17z", "#cfe7ea") + q("M15 36c2 5 6 9 11 10-6 0-10-4-13-10z", "#fff", 0.8) + over;
@@ -108,7 +110,7 @@ const ART: Record<string, S> = {
   tea4: p("M46 30c14-6 16 16 0 16", "none", 'stroke-width="4"') + p("M16 34C8 32 6 24 2 22c6-3 12 0 16 6z", "#f3c9c4") + p("M12 40c0-12 9-20 20-20s20 8 20 20-8 16-20 16-20-4-20-16z", "#f3c9c4") + e(32, 21, 10, 3.6, "#e9a9a3") + c(32, 14, 3.4, "#d2504a") + q("M18 38c1-6 4-10 9-12-3 4-4 8-5 14z", "#fff", 0.7) + dots([[34, 40], [30, 45], [38, 45]], 3, "#d2504a") + ne(34, 43.500, 1.8, 1.8, "#fbcf3e"),
   tea5: l("M32 6v50", INK, 3) + e(32, 50, 28, 7, "#dfe9ec") + e(32, 30, 20, 5.500, "#dfe9ec") + c(32, 6, 3.500, "#fbc63f") + at(p("M6 40c0-14 52-14 52 0v10H6z", "#e8b06a") + p("M6 36c4-16 48-16 52 0-8 6-44 6-52 0z", "#f7b7c0"), 11, 30, 0.28) + at(p("M6 40c0-14 52-14 52 0v10H6z", "#74402a") + p("M6 36c4-16 48-16 52 0-8 6-44 6-52 0z", "#fffaf0"), 36, 30, 0.28) + at(strawberry, 19, 14, 0.24) + at(p("M8 50L32 12l24 38z", "#f8dfb0") + l("M15 42h34", "#6fae4b", 6), 33, 13, 0.26),
   espresso: steam(31, 5) + at(cup("#4a2412", ne(31, 25.500, 11, 2.600, "#b87840")), 6, 12, 0.82),
-  latte: glass("#c98f5c", q("M18.400 22h27.200l-.8 9H19.200z", "#fff3df") + q("M19.200 31h25.600l-.6 6H19.800z", "#e0b487") + l("M16 14h32l-4 44H20z")),
+  latte: glass("#c98f5c", q("M18.400 22h27.200l-.8 9H19.200z", "#fff3df") + q("M19.200 31h25.600l-.6 6H19.800z", "#e0b487") + l("M16 14h32l-4 44H20z", "#8fb3bd", 1.7)),
   cappuccino: steam(31, 2) + cup("#fff3df", dots([[24, 25], [30, 24], [36, 26], [29, 27.500], [40, 25]], 1.1, "#8a5233") + p("M12 24c2-7 10-6 13-8 5-3 10 0 12 1 6-1 12 2 13 7-4 5-34 5-38 0z", "#fffaf0") + dots([[24, 20], [31, 18], [37, 21], [30, 23]], 1.2, "#8a5233")),
   mocha: glass("#7b4427", q("M18.400 22h27.200l-.6 7H19z", "#fff3df") + q("M20.200 42h23.600l-1.300 14H21.600z", "#4f2819") + swirl(32, 9, 1.05) + l("M22 12c5 4 10-3 19 2M26 5c4 2 6 0 10 2", "#74402a", 2.200)),
   hotchoc: steam(31, 0) + cup("#7b4427", nr(22, 21, 8, 6, 2, "#fff") + nr(32, 23, 8, 6, 2, "#ffe1e6") + nr(29, 18.500, 7, 5, 2, "#fff"), "#d2504a"),
@@ -231,8 +233,8 @@ const ART: Record<string, S> = {
   batteredfish: plate() + p("M6 38c2-14 18-20 32-15l12-8c3 6 4 12 2 18 4 6 3 12 0 14-5-2-7-5-9-7C30 50 8 50 6 38z", "#dd9a3e") + l("M16 34c3-3 5 2 8-1M28 29c3-3 5 2 8-1M22 41c3-3 5 2 8-1M38 37c2-2 4 1 6 0", "#a8651f", 2.200) + ne(22, 28, 6, 2, "#fff", 0.400),
   fishchips: at(friesPile(20, 14), 18, 4, 0.800, 10) + p("M4 36l56-4-10 24H16z", "#f4ead9") + q("M10 40l46-4-1 3-44 4zM13 47l39-3-1 3-37 3z", "#b9b0a2", 0.700) + l("M4 36l56-4-10 24H16z") + at(p("M6 38c2-14 18-20 32-15l12-8c3 6 4 12 2 18 4 6 3 12 0 14-5-2-7-5-9-7C30 50 8 50 6 38z", "#dd9a3e") + l("M16 34c3-3 5 2 8-1M28 29c3-3 5 2 8-1M22 41c3-3 5 2 8-1", "#a8651f", 2.400), 2, 6, 0.720) + lemonSlice(46, 38, 0.700),
   steakfrites: e(32, 42, 30, 16, "#dfe9ec") + ne(32, 41, 24, 11.500, "#fff") + at(friesPile(20, 14), 24, 6, 0.760, 16) + at(p("M8 30C8 16 26 10 40 14c14 4 20 16 14 26-6 9-14 6-22 10C20 56 8 46 8 30z", "#8a4a2c") + l("M16 24l22 22M27 18l20 20M14 36l12 12M40 18l12 12", "#542715", 3.600), 2, 16, 0.620),
-  doughnut: e(32, 35, 27, 21, "#dd9a4a") + q("M10 28c4-8 12-12 22-12-9 4-14 7-17 14z", "#fff", 0.400) + e(32, 33, 8.500, 5.500, "#f6ead7") + dots([[18, 40], [26, 47], [40, 46], [48, 38], [44, 26], [22, 25], [34, 22]], 1.700, "#fff"),
-  chocdoughnut: e(32, 37, 27, 20, "#dd9a4a") + p("M7 32c2-13 13-17 25-17s23 4 25 17c0 5-4 3-6 7s-6 1-9 4-7 0-10 2-6-4-10-3-5-3-8-3-7-2-7-7z", "#54291a") + e(32, 32, 8.500, 5.500, "#f6ead7") + l("M17 28l3 3M24 21l4 1M40 22l3-2M48 30l-3 3M22 38l4-1M39 40l4-2", "#fbc63f", 2.400) + l("M15 34l2-3M44 26l4 1M31 42h3", "#f7b7c0", 2.400),
+  doughnut: p(ringPath(32, 35, 27, 21, 8.5, 5.5, -2), "#e09a45", 'fill-rule="evenodd"') + q("M10 28c4-8 12-12 22-12-9 4-14 7-17 14z", "#fff", 0.400) + dots([[18, 40], [26, 47], [40, 46], [48, 38], [44, 26], [22, 25], [34, 22]], 1.700, "#fff"),
+  chocdoughnut: p(ringPath(32, 37, 27, 20, 8.5, 5.5, -5), "#e09a45", 'fill-rule="evenodd"') + p("M7 32c2-13 13-17 25-17s23 4 25 17c0 5-4 3-6 7s-6 1-9 4-7 0-10 2-6-4-10-3-5-3-8-3-7-2-7-7zM23.5 32a8.500 5.500 0 1 0 17 0a8.500 5.500 0 1 0-17 0z", "#5f2e1c", 'fill-rule="evenodd"') + l("M17 28l3 3M24 21l4 1M40 22l3-2M48 30l-3 3M22 38l4-1M39 40l4-2", "#fbc63f", 2.400) + l("M15 34l2-3M44 26l4 1M31 42h3", "#f7b7c0", 2.400),
 
   // -- fruit, corn, cold things --
   fruitsalad: at(strawberry, 6, 8, 0.380, -20) + at(cherries, 32, 4, 0.420) + bowl("#f7b75a", bananaSlice(20, 29) + bananaSlice(31, 33) + at(strawberry, 32, 16, 0.300, 40) + dots([[24, 34], [42, 34]], 2.600, "#5ea145"), "#cfe7ea"),
@@ -374,3 +376,7 @@ export function person(i: number): string {
   faces.set(n, out);
   return out;
 }
+
+/** For tools/render-art.mjs, which paints everything here into public/art. */
+export const ART_IDS = Object.keys(ART);
+export const PEOPLE_COUNT = FOLK.length;

@@ -27,12 +27,14 @@ Same pnpm workspace shape as the other games. The game lives in `artifacts/corne
 | `src/game/engine.ts` | The rules as pure functions: generating, merging, cooking, orders, upgrades. |
 | `src/game/save.ts` | Reading a saved game back safely. |
 | `src/game/engine.test.ts` | Checks the recipes for conflicts, plays 6 whole games to level 24, and fuzzes the rules. |
-| `src/art/art.ts` | All pictures, drawn as SVG in code. |
+| `src/art/art.ts`, `scene.ts` | All pictures, drawn as SVG in code: shapes and flat colours only. |
+| `tools/render-art.mjs` | Paints those drawings with light, shading and texture into `public/art/*.webp`. |
 | `src/audio/engine.ts` | All sound, synthesised with Web Audio. |
 | `src/components/` | Board (drag and tap), customers, bottom tray and panels. |
 
-To add a dish: one `dish(...)` line in `content.ts` and one drawing with the same id in `art.ts`. The tests report
-recipes that clash or lead nowhere, and anything without a drawing.
+To add a dish: one `dish(...)` line in `content.ts` and one drawing with the same id in `art.ts`, then
+run `node tools/render-art.mjs` (needs Google Chrome; add `--sheet` for contact sheets in `tools/out`). The tests report
+recipes that clash or lead nowhere, and any picture that is missing or not painted yet.
 
 ## Running it
 

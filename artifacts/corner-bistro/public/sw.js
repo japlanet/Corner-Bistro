@@ -3,7 +3,7 @@
  *
  * - On install it saves the page and everything the page needs: the built
  *   scripts and styles (read out of index.html), the fonts (read out of the
- *   styles), the icons and the manifest. So one visit is enough to play offline.
+ *   styles), the pictures (art/list.json), the icons and the manifest. So one visit is enough to play offline.
  * - The page itself is fetched network-first, so a new deploy shows up on the
  *   next launch when online. The cached copy is used when offline, when the
  *   server answers with an error, or when the network has not answered within
@@ -14,7 +14,11 @@
  *   prefix, so installing or updating it never wipes another game's offline copy.
  */
 const PREFIX = "corner-bistro-";
-const CACHE = PREFIX + "v1";
+/** Stamped by tools/render-art.mjs, so new pictures bring a new cache. */
+const ART = "8e72ce7165";
+const CACHE = PREFIX + "v2-" + ART;
+/** Go by address alone: a server's Vary header must not hide a saved file. */
+const SAME = { ignoreVary: true };
 const SCOPE = new URL(self.registration.scope).pathname;
 /** How long the page waits for the network before opening the saved copy. */
 const NETWORK_WAIT_MS = 3000;
@@ -50,6 +54,11 @@ async function precache() {
       for (const u of sameOriginUrls(css, href, CSS_REFS)) if (u.endsWith(".woff2")) urls.add(u);
     } catch {}
   }
+  // The pictures: named in a list, and requested with the same version the game uses.
+  try {
+    const names = await (await fetch(new URL("art/list.json", shell), { cache: "no-cache" })).json();
+    for (const name of names) urls.add(new URL(`art/${name}.webp?v=${ART}`, shell).href);
+  } catch {}
   // Each file on its own, so one miss does not stop the rest.
   await Promise.all([...urls].map(u => cache.add(u).catch(() => undefined)));
 }
@@ -93,7 +102,7 @@ async function page(event) {
   const timeout = new Promise(resolve => setTimeout(resolve, NETWORK_WAIT_MS, null));
   const first = await Promise.race([network, timeout]).catch(() => null);
   if (first && first.ok) return first;
-  const saved = (await cache.match(shell)) || (await cache.match(shell + "index.html"));
+  const saved = (await cache.match(shell, SAME)) || (await cache.match(shell + "index.html", SAME));
   if (saved) return saved;
   // Nothing saved yet: all there is left to do is wait for the network, error page or not.
   return network.catch(() => Response.error());
@@ -101,7 +110,7 @@ async function page(event) {
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, SAME);
   if (cached) return cached;
   const fresh = await fetch(request);
   if (fresh.ok) cache.put(request, fresh.clone());
@@ -110,7 +119,7 @@ async function cacheFirst(request) {
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, SAME);
   const refresh = fetch(request)
     .then(fresh => {
       if (fresh.ok) cache.put(request, fresh.clone());
@@ -130,7 +139,7 @@ self.addEventListener("fetch", event => {
 
   if (request.mode === "navigate") {
     event.respondWith(page(event));
-  } else if (url.pathname.startsWith(SCOPE + "assets/")) {
+  } else if (url.pathname.startsWith(SCOPE + "assets/") || url.pathname.startsWith(SCOPE + "art/")) {
     event.respondWith(cacheFirst(request));
   } else {
     event.respondWith(staleWhileRevalidate(request));

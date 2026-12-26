@@ -4,7 +4,9 @@ import { CHAINS, DEVICES, FOODS, GENS, ITEMS, MAX_UNLOCK, RECIPES, RECIPE_FOR, e
 import * as E from "./engine.ts";
 import type { GameState, Result, Rng } from "./engine.ts";
 import { parseSave } from "./save.ts";
-import { hasArt } from "../art/art.ts";
+import { readFileSync } from "node:fs";
+import { ART_IDS, PEOPLE_COUNT } from "../art/art.ts";
+import { ART_VERSION } from "../art/version.ts";
 
 function seeded(seed: number): Rng {
   let a = seed >>> 0;
@@ -50,8 +52,14 @@ test("no two recipes can be confused", () => {
     }
 });
 
-test("everything has a drawing", () => {
-  for (const id of Object.keys(ITEMS)) assert.ok(hasArt(id), id);
+test("everything has a drawing that has been painted", () => {
+  const pub = new URL("../../public/", import.meta.url);
+  const list: string[] = JSON.parse(readFileSync(new URL("art/list.json", pub), "utf8"));
+  for (const id of Object.keys(ITEMS)) assert.ok(ART_IDS.includes(id), `no drawing for ${id}`);
+  for (const id of [...ART_IDS, "scene"]) assert.ok(list.includes(id), `run tools/render-art.mjs: ${id} is not painted`);
+  for (const id of list) assert.ok(readFileSync(new URL(`art/${id}.webp`, pub)).length > 300, id);
+  assert.equal(PEOPLE_COUNT, E.PEOPLE);
+  assert.ok(readFileSync(new URL("sw.js", pub), "utf8").includes(`const ART = "${ART_VERSION}"`));
 });
 
 test("nothing is a dead end", () => {

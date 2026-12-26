@@ -52,7 +52,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
 
   useLayoutEffect(() => {
     const el = wrap.current!;
-    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 8) / COLS, (el.clientHeight - 8) / ROWS))));
+    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 16) / COLS, (el.clientHeight - 16) / ROWS))));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);

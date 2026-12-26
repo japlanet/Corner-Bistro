@@ -251,6 +251,8 @@ export default function App() {
 
   return (
     <div className="screen">
+      <div className="cafe">
+      <Art id="scene" />
       <header className="top">
         <div className="level" aria-label={`Level ${state.level}`}>
           <b>{state.level}</b>
@@ -276,6 +278,7 @@ export default function App() {
           setSheet({ name: "order", uid });
         }}
       />
+      </div>
 
       <Board ref={board} state={state} selected={selected} wanted={wanted} fx={fx} hint={hint} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
 
