@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPES, RECIPE_FOR, REGULARS, unlockLevel, usedIn } from "../game/content";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, NAMES, RECIPES, RECIPE_FOR, unlockLevel, usedIn } from "../game/content";
 import type { Recipe } from "../game/content";
-import { GEN_ODDS, isKnown, orderReward, upgrades } from "../game/engine";
-import type { GameEvent, GameState, Order } from "../game/engine";
+import { LOOKS, canMake, givesSteps, isKnown, larder, orderReward, shelved, upgrades, xpForNext } from "../game/engine";
+import type { GameEvent, GameState, Order, Upgrade } from "../game/engine";
 import { buildLabel, checkForUpdate } from "../update";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
+import { PUZZLES } from "../game/puzzles";
 import { PuzzleList } from "./Puzzles";
 import { RegularsList } from "./Regulars";
 
+/** Food that is in storage and nowhere on the board: marked with a shelf instead of a tick. */
+export const OnShelf = createContext<Set<string>>(new Set());
+
 function Tile({ id, onItem, got, label = true }: { id: string; onItem: (id: string) => void; got?: boolean; label?: boolean }) {
+  const shelf = useContext(OnShelf).has(id) && got;
   return (
-    <button className={"tile" + (got ? " got" : "")} onClick={() => onItem(id)}>
+    <button className={"tile" + (shelf ? " shelf-got" : got ? " got" : "")} onClick={() => onItem(id)} aria-label={ITEMS[id].name + (shelf ? ", in storage" : got ? ", ready" : "")}>
       <Art id={id} />
       {label && <span>{ITEMS[id].name}</span>}
     </button>
@@ -20,9 +25,10 @@ function Tile({ id, onItem, got, label = true }: { id: string; onItem: (id: stri
 
 const verb = (via: string) => (via === "hand" ? "Combine" : DEVICES.find(d => d.id === via)!.verb);
 
-function RecipeRow({ r, have, onItem }: { r: Recipe; have: Record<string, number>; onItem: (id: string) => void }) {
+function RecipeRow({ r, have, onItem, next }: { r: Recipe; next?: boolean; have: Record<string, number>; onItem: (id: string) => void }) {
   return (
-    <div className="recipe">
+    <div className={"recipe" + (next ? " next" : "")}>
+      {next && <em>Do this next</em>}
       {r.inputs.map((i, n) => (
         <span key={i} className="part">{n > 0 && <b>+</b>}<Tile id={i} onItem={onItem} got={!!have[i]} /></span>
       ))}
@@ -32,11 +38,14 @@ function RecipeRow({ r, have, onItem }: { r: Recipe; have: Record<string, number
   );
 }
 
-/** Every cooking step behind a dish, in the order you would do them. */
-function stepsFor(id: string, out: Recipe[] = []): Recipe[] {
+/** Every cooking step behind a dish, in the order you would do them. Given what is in hand, leaves out parts already made, using each up once. */
+function stepsFor(id: string, spare?: Record<string, number>, out: Recipe[] = []): Recipe[] {
   const r = RECIPE_FOR[id];
   if (!r || out.includes(r)) return out;
-  r.inputs.forEach(i => stepsFor(i, out));
+  for (const i of r.inputs) {
+    if (spare?.[i]) spare[i] -= 1;
+    else stepsFor(i, spare, out);
+  }
   out.push(r);
   return out;
 }
@@ -56,36 +65,36 @@ function Ladder({ id, have, onItem }: { id: string; have: Record<string, number>
   );
 }
 
-export function HowTo({ id, have, onItem }: { id: string; have: Record<string, number>; onItem: (id: string) => void }) {
-  const steps = stepsFor(id);
+export function HowTo({ id, have, onItem, spare }: { id: string; /** Food not yet spoken for: only the steps still to do are shown. */ spare?: Record<string, number>; have: Record<string, number>; onItem: (id: string) => void }) {
+  const steps = stepsFor(id, spare);
+  const next = spare && steps.length > 1 ? steps.find(r => r.inputs.every(i => have[i])) : undefined;
   if (!steps.length) return <Ladder id={id} have={have} onItem={onItem} />;
   return (
     <>
       <h3>{steps.length > 1 ? "Steps" : "How to make it"}</h3>
-      {steps.map(r => <RecipeRow key={r.out} r={r} have={have} onItem={onItem} />)}
+      {steps.map(r => <RecipeRow key={r.out} r={r} next={r === next} have={have} onItem={onItem} />)}
       <p className="note">Tap any picture to see how to get it.</p>
     </>
   );
 }
 
-export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; state: GameState; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void }) {
+export function ItemSheet({ id, state, have, onClose, onBack, onItem }: { onBack?: () => void; id: string; state: GameState; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void }) {
   const def = ITEMS[id];
   const title = <><span className="big"><Art id={id} /></span>{def.name}</>;
   if (def.kind === "gen") {
     const gen = GENS.find(g => g.id === id)!;
-    const odds = GEN_ODDS[(state.genLevel[id] ?? 1) - 1];
     return (
-      <Panel title={title} onClose={onClose}>
+      <Panel title={title} onClose={onClose} onBack={onBack}>
         <p className="note">Free and unlimited. Tap for one, hold for many. It leans towards what your customers need.</p>
-        {gen.chains.map(c => <div key={c} className="grid">{CHAINS[c].items.map((i, n) => <div key={i} className="odds"><Tile id={i} onItem={onItem} />{odds[n] ? <small>gives this</small> : null}</div>)}</div>)}
+        {gen.chains.map(c => <div key={c} className="grid">{CHAINS[c].items.map((i, n) => <div key={i} className="odds"><Tile id={i} onItem={onItem} />{givesSteps(c, state.genLevel[id] ?? 1).includes(n) ? <small>gives this</small> : null}</div>)}</div>)}
       </Panel>
     );
   }
   if (def.kind === "device") {
-    const list = RECIPES.filter(r => r.via === id && unlockLevel(r.out) <= state.level && isKnown(state, r.out));
+    const list = RECIPES.filter(r => r.via === id && canMake(state, r.out));
     const more = RECIPES.filter(r => r.via === id && isKnown(state, r.out)).length - list.length;
     return (
-      <Panel title={title} onClose={onClose}>
+      <Panel title={title} onClose={onClose} onBack={onBack}>
         {list.map(r => <RecipeRow key={r.out} r={r} have={have} onItem={onItem} />)}
         {more > 0 && <p className="note">{more} more {more === 1 ? "recipe" : "recipes"} at higher levels.</p>}
       </Panel>
@@ -93,7 +102,7 @@ export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; st
   }
   const uses = usedIn(id, x => isKnown(state, x)).filter(r => unlockLevel(r.out) <= state.level);
   return (
-    <Panel title={title} onClose={onClose}>
+    <Panel title={title} onClose={onClose} onBack={onBack}>
       <HowTo id={id} have={have} onItem={onItem} />
       {uses.length > 0 && (
         <>
@@ -105,16 +114,27 @@ export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; st
   );
 }
 
-export function OrderSheet({ order, have, onClose, onItem, onSwap, onSecret }: { order: Order; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void; onSwap: () => void; onSecret?: () => void }) {
+/** Offered when something this order needs is in storage. */
+export function Fetch({ state, order, onFetch }: { state: GameState; order: Order; onFetch: () => void }) {
+  const waiting = shelved(state, [order]);
+  if (!waiting.length) return null;
+  return <button className="wide go" onClick={onFetch}>Take {waiting.length === 1 ? ITEMS[waiting[0]].name.toLowerCase() : `${waiting.length} ingredients`} out of storage</button>;
+}
+
+export function OrderSheet({ order, state, have, onClose, onItem, onSwap, onSecret, onFetch }: { order: Order; state: GameState; onFetch: () => void; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void; onSwap: () => void; onSecret?: () => void }) {
+  // One pot of espresso cannot count towards two dishes.
+  const spare = larder(state);
+  for (const i of order.items) if (spare[i]) spare[i] -= 1;
   return (
-    <Panel title={<><span className="big"><Face n={order.person} /></span>{REGULARS[order.person].name}'s order<span className="purse"><Art id="coin" />{orderReward(order).coins}</span></>} onClose={onClose}>
+    <Panel title={<><span className="big bust"><Face n={order.person} /></span>{NAMES[order.person]}'s order<span className="purse"><Art id="coin" />{orderReward(order).coins}</span></>} onClose={onClose}>
       {order.items.map(i => (
         <div key={i} className="ordered">
           <button className="heading" onClick={() => onItem(i)}><Art id={i} /><b>{ITEMS[i].name}</b>{have[i] ? <em>Ready</em> : null}</button>
-          {!have[i] && <HowTo id={i} have={have} onItem={onItem} />}
+          {!have[i] && <HowTo id={i} have={have} spare={spare} onItem={onItem} />}
         </div>
       ))}
-      {onSecret && <button className="wide go" onClick={onSecret}>Work on {REGULARS[order.person].name}'s own dish</button>}
+      <Fetch state={state} order={order} onFetch={onFetch} />
+      {onSecret && <button className="wide go" onClick={onSecret}>Work on {NAMES[order.person]}'s own dish</button>}
       <button className="wide" onClick={onSwap}>Swap for a different order</button>
       <p className="note centre">Swapping is free. Customers never leave on their own.</p>
     </Panel>
@@ -137,18 +157,41 @@ export function Storage({ state, onClose, onTake }: { state: GameState; onClose:
   );
 }
 
-export function Shop({ state, onClose, onBuy }: { state: GameState; onClose: () => void; onBuy: (key: string) => void }) {
+export function Shop({ state, onClose, onBuy, onLook }: { state: GameState; onClose: () => void; onBuy: (key: string) => void; onLook: (id: string) => void }) {
   const list = upgrades(state).sort((a, b) => a.cost - b.cost);
+  const spare = list.filter(u => u.key.startsWith("dev:"));
+  const main = list.filter(u => !spare.includes(u));
+  const offer = (u: Upgrade) => (
+    <div key={u.key} className="offer">
+      <Art id={u.icon} />
+      <div className="words"><b>{u.name}</b><small>{u.detail}</small></div>
+      <button className="buy" disabled={u.cost > state.coins} onClick={() => onBuy(u.key)} aria-label={`Buy ${u.name} for ${u.cost} coins`}><Art id="coin" />{u.cost}</button>
+    </div>
+  );
   return (
     <Panel title={<>Kitchen upgrades<span className="purse"><Art id="coin" />{state.coins}</span></>} onClose={onClose}>
-      {list.map(u => (
-        <div key={u.key} className="offer">
-          <Art id={u.icon} />
-          <div className="words"><b>{u.name}</b><small>{u.detail}</small></div>
-          <button className="buy" disabled={u.cost > state.coins} onClick={() => onBuy(u.key)} aria-label={`Buy ${u.name} for ${u.cost} coins`}><Art id="coin" />{u.cost}</button>
-        </div>
-      ))}
-      {!list.length && <p className="note centre">You own every upgrade there is.</p>}
+      {main.map(offer)}
+      {!main.length && <p className="note centre">You own every upgrade there is.</p>}
+      <h3>Café looks</h3>
+      <div className="looks">
+        {[{ id: "", name: "Corner bistro", cost: 0 }, ...LOOKS].map(l => {
+          const owned = !l.id || state.looks.includes(l.id);
+          const on = state.look === l.id;
+          return (
+            <button key={l.id} className={"look" + (on ? " on" : "")} disabled={!owned && l.cost > state.coins} onClick={() => !on && onLook(l.id)} aria-pressed={on} aria-label={owned ? `Use ${l.name}` : `Buy ${l.name} for ${l.cost} coins`}>
+              <Art id={l.id ? `scene-${l.id}` : "scene"} />
+              <span><b>{l.name}</b>{on ? <small>Showing</small> : owned ? <small>Yours. Tap to use</small> : <small className="price"><Art id="coin" />{l.cost}</small>}</span>
+            </button>
+          );
+        })}
+      </div>
+      {spare.length > 0 && (
+        <>
+          <h3>A second one of something</h3>
+          <p className="note">Lets you keep two half-made dishes going. It takes a square on the board; drop it on the bin to sell it back for the same price.</p>
+          {spare.map(offer)}
+        </>
+      )}
       <p className="note centre">Coins come from serving customers.</p>
     </Panel>
   );
@@ -161,8 +204,13 @@ export function Book({ state, tab, onTab, onClose, onItem, onRegular, onPuzzle }
   const groups = tab === "ingredients"
     ? Object.values(CHAINS).map(c => ({ name: c.name, ids: c.items }))
     : [...DEVICES, { id: "hand", name: "Put together by hand" }].map(d => ({ name: d.name, ids: RECIPES.filter(r => r.via === d.id && isKnown(state, r.out)).map(r => r.out) }));
+  const tally = (list: { id: string }[]) => `${list.filter(f => seen.has(f.id)).length} / ${list.length}`;
+  const count = tab === "dishes" ? tally(FOODS.filter(f => f.serve))
+    : tab === "ingredients" ? tally(FOODS.filter(f => f.chain))
+      : tab === "regulars" ? `${Object.entries(state.secrets).filter(([i, x]) => x.step >= FAVOURITES[Number(i)].steps.length).length} / ${FAVOURITES.length}`
+        : `${PUZZLES.filter(p => state.puzzles[p.level]?.done).length} / ${PUZZLES.length}`;
   return (
-    <Panel title={<>Recipe book<span className="purse">{seen.size} / {FOODS.filter(f => isKnown(state, f.id)).length}</span></>} onClose={onClose}>
+    <Panel title={<>Recipe book<span className="purse">{count}</span></>} onClose={onClose}>
       <div className="tabs">
         <button className={tab === "dishes" ? "on" : ""} onClick={() => onTab("dishes")}>Dishes</button>
         <button className={tab === "ingredients" ? "on" : ""} onClick={() => onTab("ingredients")}>Ingredients</button>
@@ -205,7 +253,7 @@ function HoldButton({ label, onDone }: { label: string; onDone: () => void }) {
 
 const UPDATE = { current: "Up to date", offline: "Can't reach the website. Try again when online.", reloading: "Updating…" } as const;
 
-export function Settings(props: { state: GameState; sfx: boolean; music: boolean; onSfx: (v: boolean) => void; onMusic: (v: boolean) => void; onRestart: () => void; onClose: () => void }) {
+export function Settings(props: { state: GameState; sfx: boolean; music: boolean; onSfx: (v: boolean) => void; onMusic: (v: boolean) => void; onRestart: () => void; onClose: () => void; unsaved: boolean; /** Level of the bistro erased last time, if it was kept. */ earlier: number; onEarlier: () => void }) {
   const [message, setMessage] = useState("");
   return (
     <Panel title="Settings" onClose={props.onClose}>
@@ -214,19 +262,40 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
       <h3>How to play</h3>
       <ul className="help">
         <li>Tap a generator for ingredients, or hold it for a steady stream.</li>
-        <li>Drag matching ingredients together to merge them. Split undoes a merge.</li>
+        <li>Drag matching ingredients together to merge them. Split undoes a merge, or takes apart food put together by hand.</li>
         <li>Drop food on a device to cook it, or onto other food to combine them. Good targets glow while you drag.</li>
         <li>Tap a cooking device to finish at once.</li>
+        <li>A gold dot marks food that a waiting order needs. A green tick marks a finished dish.</li>
         <li>Tap a customer to see the steps, or to serve them when their card turns green. Food in storage counts.</li>
         <li>People you serve often ask for a dish of their own. Work out its recipe in the recipe book, under Regulars.</li>
         <li>A customer with a question mark describes a craving. Choose the dish that fits best; there can be several right answers.</li>
         <li>A board puzzle opens at each level, in the recipe book under Puzzles. Solving it earns a new recipe.</li>
       </ul>
+      {props.unsaved && <p className="note centre">Progress can't be saved on this device right now. Its storage may be full.</p>}
       <p className="note centre">{props.state.served} {props.state.served === 1 ? "customer" : "customers"} served</p>
       <button className="wide" onClick={async () => { setMessage("Checking…"); setMessage(UPDATE[await checkForUpdate()]); }}>Check for update</button>
       <p className="note centre" aria-live="polite">{message || buildLabel()}</p>
       <HoldButton label="Hold to start over" onDone={props.onRestart} />
-      <p className="note centre">Erases this bistro. Hold for two seconds.</p>
+      <p className="note centre">Starts a new bistro. Hold for two seconds.</p>
+      {props.earlier > 0 && <button className="wide" onClick={props.onEarlier}>Go back to your level {props.earlier} bistro</button>}
+    </Panel>
+  );
+}
+
+/** How far the next level is, and what it brings. */
+export function NextLevel({ state, onClose }: { state: GameState; onClose: () => void }) {
+  const next = state.level + 1;
+  const need = xpForNext(state.level);
+  const dishes = FOODS.filter(f => f.serve && !f.secret && !f.puzzle && unlockLevel(f.id) === next).length;
+  const gear = [...GENS, ...DEVICES].filter(f => f.level > state.level).sort((a, b) => a.level - b.level)[0];
+  const brings = [dishes && `${dishes} new ${dishes === 1 ? "dish" : "dishes"}`, PUZZLES.some(p => p.level === next) && "a board puzzle"].filter(Boolean).join(" and ");
+  return (
+    <Panel title={`Level ${state.level}`} onClose={onClose} low>
+      <div className="meter"><i style={{ width: `${(state.xp / need) * 100}%` }} /><b>{state.xp} / {need}</b></div>
+      <p className="note centre">Serving customers fills this. Bigger dishes fill it faster.</p>
+      {brings && <p className="next-up">Level {next} brings {brings}.</p>}
+      {gear && <div className="offer next-gear"><Art id={gear.id} /><div className="words"><b>New equipment at level {gear.level}</b><small>{gear.level - state.level === 1 ? "That's next" : `${gear.level - state.level} levels to go`}</small></div></div>}
+      {!brings && !gear && <p className="next-up">Everything is unlocked. Levels go on for as long as you like.</p>}
     </Panel>
   );
 }
@@ -235,12 +304,18 @@ export function LevelUp({ event, onPuzzle, onClose }: { event: Extract<GameEvent
   return (
     <div className="shade centre" onClick={onClose}>
       <section className="panel card" role="dialog" aria-modal="true">
-        <p className="kicker">Level {event.level}</p>
+        <p className="kicker">{event.coins ? `Level ${event.level}` : "New equipment!"}</p>
         {event.unlocked.map(id => (
-          <div key={id} className="unlock"><Art id={id} /><h2>{ITEMS[id].name}</h2><p>{ITEMS[id].kind === "gen" ? "Gives new ingredients" : "Cooks new dishes"}</p></div>
+          <div key={id} className={"unlock" + (event.dishes.length || event.unlocked.length > 1 ? " side" : "")}><Art id={id} /><h2>{ITEMS[id].name}</h2><p>{ITEMS[id].kind === "gen" ? "Gives new ingredients" : "Cooks new dishes"}{event.stored.includes(id) ? ". The board is full, so it is waiting in storage." : ""}</p></div>
         ))}
+        {event.dishes.length > 0 && (
+          <>
+            <h3>New on the menu</h3>
+            <div className="fresh">{event.dishes.map(id => <span key={id}><Art id={id} /><small>{ITEMS[id].name}</small></span>)}</div>
+          </>
+        )}
         {onPuzzle && <button className="wide" onClick={onPuzzle}>Try the new board puzzle</button>}
-        <p className="gift"><Art id="coin" />+{event.coins}</p>
+        {event.coins > 0 && <p className="gift"><Art id="coin" />+{event.coins}</p>}
         <button className="wide go" onClick={onClose}>Back to the kitchen</button>
       </section>
     </div>

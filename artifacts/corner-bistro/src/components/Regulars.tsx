@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { CHAINS, DEVICES, ITEMS, REGULARS, unlockLevel } from "../game/content";
-import { VISITS_TO_ASK, pantryFor, ruledOut, stepNeeds } from "../game/engine";
+import { CHAINS, DEVICES, FAVOURITES, ITEMS, NAMES, unlockLevel } from "../game/content";
+import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, visitsToAsk } from "../game/engine";
 import type { GameEvent, GameState, Secret, Try } from "../game/engine";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
@@ -8,26 +8,28 @@ import { Panel } from "./Panel";
 const STEPS = 2;
 const wayName = (via: string) => (via === "hand" ? "By hand" : ITEMS[via].name);
 
-/** The sixteen people, who has asked for a dish and how it is going. */
-export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (person: number) => void }) {
+/** Every secret dish: who has asked for theirs, how it is going, and who has another one coming. */
+export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav: number) => void }) {
   const rank = (i: number) => (!state.secrets[i] ? 1 : state.secrets[i].step < STEPS ? 0 : 2);
-  const order = REGULARS.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || unlockLevel(REGULARS[a].dish) - unlockLevel(REGULARS[b].dish));
+  const shown = FAVOURITES.map((_, i) => i).filter(i => state.secrets[i] || nextFavourite(state, FAVOURITES[i].person) === i);
+  const order = shown.sort((a, b) => rank(a) - rank(b) || unlockLevel(FAVOURITES[a].dish) - unlockLevel(FAVOURITES[b].dish));
   return (
     <>
-      <p className="note">Serve someone {VISITS_TO_ASK} times and they ask for a dish of their own. You see its name and picture; the rest is for you to work out.</p>
+      <p className="note">Serve someone {VISITS_TO_ASK} times and they ask for a dish of their own. You see its name and picture; the recipe is for you to work out. Solve it, and later they ask for another.</p>
       {order.map(i => {
-        const r = REGULARS[i];
+        const f = FAVOURITES[i];
+        const name = NAMES[f.person];
         const secret = state.secrets[i];
-        const level = unlockLevel(r.dish);
-        const left = Math.max(1, VISITS_TO_ASK - (state.visits[i] ?? 0));
+        const level = unlockLevel(f.dish);
+        const left = Math.max(1, visitsToAsk(i) - (state.visits[f.person] ?? 0));
         const words = secret
           ? secret.step >= STEPS ? "Solved, and on the menu" : secret.step ? "First step solved" : secret.tries.length ? `${secret.tries.length} ${secret.tries.length === 1 ? "try" : "tries"} so far` : "New: not tried yet"
-          : level > state.level ? `Asks from level ${level}` : `Serve ${left} more ${left === 1 ? "time" : "times"}`;
+          : level > state.level ? `${i < NAMES.length ? "Asks" : "Asks for another dish"} from level ${level}` : `Serve ${left} more ${left === 1 ? "time" : "times"}${i < NAMES.length ? "" : " for another dish"}`;
         const body = (
           <>
-            <Art id={`face-${i}`} />
-            <span className="words"><b>{secret ? ITEMS[r.dish].name : r.name}</b><small>{secret ? `${r.name} · ` : ""}{words}</small></span>
-            {secret && <Art id={r.dish} />}
+            <span className="bust"><Face n={f.person} /></span>
+            <span className="words"><b>{secret ? ITEMS[f.dish].name : name}</b><small>{secret ? `${name} · ` : ""}{words}</small></span>
+            {secret && <Art id={f.dish} />}
           </>
         );
         return secret
@@ -39,14 +41,14 @@ export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (per
 }
 
 /** What the regular says about a try. Only counts, never which food: that is the puzzle. */
-function reaction(person: number, t: Try): string {
+function reaction(fav: number, t: Try): string {
   const n = t.foods.length;
-  const all = t.right === stepNeeds(person, t.step).foods.length && t.right === n;
+  const all = t.right === stepNeeds(fav, t.step).foods.length && t.right === n;
   const some = (k: number) => (k === 1 ? "One" : k === 2 ? "Two" : "Three");
   if (all && t.viaRight) return "That's it!";
   if (all) return "That's everything that goes in, but it isn't made that way.";
   // Used in a step already solved: right idea, but no need to add it again.
-  const before = t.foods.filter(f => !stepNeeds(person, t.step).foods.includes(f) && REGULARS[person].steps.slice(0, t.step).some(x => x.inputs.includes(f))).length;
+  const before = t.foods.filter(f => !stepNeeds(fav, t.step).foods.includes(f) && FAVOURITES[fav].steps.slice(0, t.step).some(x => x.inputs.includes(f))).length;
   const parts: string[] = [];
   if (t.right === n) parts.push(n === 1 ? "That belongs, but something is missing." : "Those all belong, but something is missing.");
   else if (t.right) parts.push(`${some(t.right)} of those ${t.right === 1 ? "belongs" : "belong"}.`);
@@ -61,16 +63,16 @@ function reaction(person: number, t: Try): string {
 /** Foods a player can be sure belong in this step: every food in the try was right, or it was a hint. */
 const sure = (s: Secret): Set<string> => new Set([...s.hints, ...s.tries.filter(t => t.step === s.step && t.right === t.foods.length).flatMap(t => t.foods)]);
 
-export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }: {
-  person: number;
+export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
+  fav: number;
   state: GameState;
   onClose: () => void;
   onTry: (foods: string[], via: string) => void;
   onHint: () => void;
   onRecipe: (id: string) => void;
 }) {
-  const r = REGULARS[person];
-  const secret = state.secrets[person];
+  const r = FAVOURITES[fav];
+  const secret = state.secrets[fav];
   const [foods, setFoods] = useState<string[]>([]);
   const [via, setVia] = useState("");
   const [shelf, setShelf] = useState("all");
@@ -84,7 +86,7 @@ export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }:
     setTold(false);
   }
 
-  const title = <><span className="big"><Face n={person} /></span>{r.name}'s dish</>;
+  const title = <><span className="big bust"><Face n={r.person} /></span>{NAMES[r.person]}'s dish</>;
   if (secret.step >= STEPS)
     return (
       <Panel title={title} onClose={onClose}>
@@ -107,7 +109,7 @@ export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }:
   const pick = (id: string) => setFoods(f => (f.includes(id) ? f.filter(x => x !== id) : f.length < 3 ? [...f, id] : [...f.slice(0, 2), id]));
   const last = secret.tries[0];
   const same = last && last.step === secret.step && last.via === via && last.foods.length === foods.length && last.foods.every(f => foods.includes(f));
-  const hintsLeft = secret.hints.length < stepNeeds(person, secret.step).foods.length + 1;
+  const hintsLeft = secret.hints.length < stepNeeds(fav, secret.step).foods.length + 1;
 
   return (
     <Panel title={title} onClose={onClose} tall>
@@ -120,7 +122,7 @@ export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }:
               “{told && hinted
                 ? hintIsWay ? `Here's a hint: ${hinted === "hand" ? "put it together by hand" : `use the ${ITEMS[hinted].name.toLowerCase()}`}.` : `Here's a hint: ${ITEMS[hinted].name.toLowerCase()} goes in.`
                 : last && last.step === secret.step
-                  ? reaction(person, last)
+                  ? reaction(fav, last)
                   : secret.step
                     ? `${ITEMS[r.steps[0].out].name}, perfect! Now what goes with it?`
                     : "One part is made first. What goes into that?"}”
@@ -169,7 +171,7 @@ export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }:
       {secret.tries.map((t, i) => (
         <div key={secret.tries.length - i} className="noted">
           <span>{t.foods.map(f => <Art key={f} id={f} />)}<b>→</b>{t.via === "hand" ? <small>by hand</small> : <Art id={t.via} />}</span>
-          <small>{t.step < secret.step ? "First step: " : ""}{reaction(person, t)}</small>
+          <small>{t.step < secret.step ? "First step: " : ""}{reaction(fav, t)}</small>
         </div>
       ))}
     </Panel>
@@ -178,17 +180,18 @@ export function TestKitchen({ person, state, onClose, onTry, onHint, onRecipe }:
 
 /** Someone has become a regular, or their dish has been solved. */
 export function RegularCard({ event, onOpen, onClose }: { event: Extract<GameEvent, { t: "regular" | "solved" }>; onOpen: () => void; onClose: () => void }) {
-  const r = REGULARS[event.person];
+  const r = FAVOURITES[event.fav];
+  const name = NAMES[r.person];
   const asks = event.t === "regular";
   return (
     <div className="shade centre">
       <section className="panel card" role="dialog" aria-modal="true">
-        <p className="kicker">{asks ? `${r.name} is a regular!` : "You worked it out!"}</p>
+        <p className="kicker">{asks ? (event.fav < NAMES.length ? `${name} is a regular!` : `${name} has another idea!`) : "You worked it out!"}</p>
         <div className="unlock">
-          {asks && <span className="portrait"><Face n={event.person} /></span>}
+          {asks && <span className="portrait"><Face n={r.person} /></span>}
           <Art id={r.dish} />
           <h2>{ITEMS[r.dish].name}</h2>
-          <p>{asks ? "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${r.name} is delighted. It's on the menu now, so anyone can order it.`}</p>
+          <p>{asks ? event.fav >= NAMES.length ? "You cracked the last one, so here is another favourite with no recipe. Can you work it out?" : "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${name} is delighted. It's on the menu now, so anyone can order it.`}</p>
         </div>
         {event.t === "solved" && <p className="gift"><Art id="coin" />+{event.coins}</p>}
         {asks && <button className="wide go" onClick={onOpen}>Start experimenting</button>}

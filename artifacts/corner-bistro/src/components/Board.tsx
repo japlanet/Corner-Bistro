@@ -21,6 +21,8 @@ interface Props {
   kindOf: (from: number, to: number) => DropKind;
   selected: number | null;
   wanted: Set<string>;
+  /** Loose food that an order needs as it is, and how many. */
+  needed?: Map<string, number>;
   fx: Fx[];
   hint: number[] | null;
   cookMs: number;
@@ -44,7 +46,7 @@ const DRAG_PX = 7;
 const HOLD_MS = 380;
 const REPEAT_MS = 130;
 
-export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, fx, hint, cookMs, onTap, onDrop }, ref) {
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, cookMs, onTap, onDrop }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pieces = useRef(new Map<number, HTMLDivElement>());
@@ -60,7 +62,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
 
   useLayoutEffect(() => {
     const el = wrap.current!;
-    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 16) / cols, (el.clientHeight - 16) / rows, maxCell))));
+    const measure = () => setCell(Math.max(12, Math.floor(Math.min((el.clientWidth - 16) / cols, (el.clientHeight - 16) / rows, maxCell))));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -162,6 +164,9 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
   }, [over, dragging]);
 
   const dragFrom = dragging === null ? -1 : state.board.findIndex(p => p?.uid === dragging);
+  // Mark only as many as are needed.
+  const dots = new Set<number>();
+  for (const [id, n] of needed ?? []) for (const p of state.board.filter(p => p?.id === id).slice(0, n)) dots.add(p!.uid);
   return (
     <div className="board-wrap" ref={wrap}>
       <div
@@ -196,7 +201,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
               >
                 {p.ice === 2 ? <b>?</b> : <Art id={p.id} />}
                 {p.ice === 1 && <i className="ice" />}
-                {wanted.has(p.id) && <i className="tick" />}
+                {wanted.has(p.id) ? <i className="tick" /> : dots.has(p.uid) && <i className="need" />}
                 {!!p.hold?.length && (
                   <span className="hold">{p.hold.map(h => <Art key={h} id={h} />)}</span>
                 )}

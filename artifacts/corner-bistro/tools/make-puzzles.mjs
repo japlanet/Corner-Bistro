@@ -1,11 +1,14 @@
 // Builds the board puzzles in src/game/puzzle-data.ts.
 //
-//   node tools/make-puzzles.mjs
+//   node tools/make-puzzles.mjs          makes boards for levels that have none
+//   node tools/make-puzzles.mjs 7 12     makes new ones for these levels
+// Published boards are otherwise left alone, so half-finished games stay valid.
 //
 // Each board is made by playing backwards from the finished dish: take things apart, freeze
 // some halves, hide some of those behind pieces that thaw earlier, and add a few spares.
 // That guarantees an answer. Of many candidates it keeps one where careless merging rarely
 // wins, with later levels bigger and less forgiving.
+import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -13,6 +16,8 @@ const { CHAINS, ITEMS, PUZZLE_DISHES, RECIPE_FOR } = await import(path.join(ROOT
 const { layOut, luck, solve } = await import(path.join(ROOT, "src/game/puzzles.ts"));
 
 let seed = 20261226;
+// Each level starts from its own seed, so it comes out the same whichever process makes it.
+const reseed = level => (seed = 20261226 + level * 7919);
 const rng = () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -22,9 +27,12 @@ const rng = () => {
 const any = list => list[Math.floor(rng() * list.length)];
 const shuffle = list => list.map(x => [rng(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 
+/** 0 at level 2, 1 at level 20, then rising slowly, with an easier one every fourth level. */
+const hardness = level => (level <= 20 ? (level - 2) / 18 : (1 + (level - 20) / 70) * (level % 4 ? 1 : 0.7));
+
 function candidate(level) {
   const dish = PUZZLE_DISHES[level];
-  const hard = (level - 2) / 18;
+  const hard = hardness(level);
   const size = Math.round(8 + hard * 12 + rng() * 2);
   const cols = level < 6 ? 5 : 6;
   const rows = level < 4 ? 5 : level < 12 ? 6 : 7;
@@ -73,17 +81,20 @@ function candidate(level) {
   return { level, dish, cols, cells };
 }
 
-const out = [];
-for (const level of Object.keys(PUZZLE_DISHES).map(Number)) {
-  const hard = (level - 2) / 18;
-  const aim = 0.3 * (1 - hard) ** 1.5 + 0.02;
+/** The best board found for a level in a couple of seconds. */
+function make(level) {
+  reseed(level);
+  const hard = hardness(level);
+  const aim = 0.3 * Math.max(0, 1 - hard) ** 1.5 + 0.02;
   let best = null, bestScore = Infinity;
-  const stop = Date.now() + 2200;
-  while (Date.now() < stop) {
+  const start = Date.now();
+  while (Date.now() < start + 2600) {
     const p = candidate(level);
     if (!p) continue;
     const ice = p.cells.filter(c => c[0] === "*").length, hidden = p.cells.filter(c => c[0] === "?").length;
-    if (ice < 2 + hard * 2 || hidden < (level < 3 ? 1 : 1 + hard * 3)) continue;
+    // A dish with few parts cannot fill a board with ice: settle for less if nothing has turned up.
+    const plain = !best && Date.now() > start + 1000;
+    if (plain ? !hidden || ice + hidden < 3 : ice < Math.min(4, 2 + hard * 2) || hidden < Math.min(4, level < 3 ? 1 : 1 + hard * 3)) continue;
     const l = luck(p, 60, rng);
     let score = Math.abs(l - aim) * 10 - (hidden + ice) * 0.08;
     if (score > bestScore) continue;
@@ -96,9 +107,24 @@ for (const level of Object.keys(PUZZLE_DISHES).map(Number)) {
     [best, bestScore] = [{ ...p, luck: l2, moves: answer.length, ice, hidden }, score];
   }
   if (!best) throw new Error("no board for level " + level);
-  out.push(best);
-  console.log(level, best.dish, `${best.cols}x${best.cells.length / best.cols}`, "pieces", best.cells.filter(c => c !== ".").length, "frozen", best.ice, "hidden", best.hidden, "moves", best.moves, "careless wins", (best.luck * 100).toFixed(0) + "%");
+  return best;
 }
+
+if (process.argv[2] === "--part") {
+  console.log(JSON.stringify(process.argv.slice(3).map(Number).map(make)));
+  process.exit();
+}
+const { PUZZLE_DATA } = await import(path.join(ROOT, "src/game/puzzle-data.ts"));
+const redo = process.argv.slice(2).map(Number);
+const out = PUZZLE_DATA.filter(([level]) => !redo.includes(level)).map(([level, cols, cells]) => ({ level, cols, cells: cells.split(" ") }));
+const todo = Object.keys(PUZZLE_DISHES).map(Number).filter(l => !out.some(p => p.level === l));
+const parts = [0, 1, 2, 3].map(n => todo.filter((_, i) => i % 4 === n)).filter(x => x.length);
+const made = await Promise.all(parts.map(levels => new Promise((ok, no) => execFile(process.execPath, [import.meta.filename, "--part", ...levels], (e, text) => (e ? no(e) : ok(JSON.parse(text)))))));
+for (const p of made.flat().sort((a, b) => a.level - b.level)) {
+  out.push(p);
+  console.log(p.level, p.dish, `${p.cols}x${p.cells.length / p.cols}`, "pieces", p.cells.filter(c => c !== ".").length, "frozen", p.ice, "hidden", p.hidden, "moves", p.moves, "careless wins", (p.luck * 100).toFixed(0) + "%");
+}
+out.sort((a, b) => a.level - b.level);
 writeFileSync(path.join(ROOT, "src/game/puzzle-data.ts"), `// Written by tools/make-puzzles.mjs. "." empty, "x" loose, "*x" frozen, "?x" hidden.
 export const PUZZLE_DATA: [level: number, cols: number, cells: string][] = [
 ${out.map(p => `  [${p.level}, ${p.cols}, "${p.cells.join(" ")}"],`).join("\n")}

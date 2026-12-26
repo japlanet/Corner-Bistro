@@ -2,6 +2,8 @@
 //
 //   node tools/render-art.mjs            writes public/art/*.webp and stamps the version
 //   node tools/render-art.mjs --sheet    also writes contact sheets to tools/out/ for review
+//   node tools/render-art.mjs --preview src/art/foods-a.ts out.png [id ...]
+//                                        paints only that file's drawings, large and small, into one picture
 //
 // Each outlined shape gets a gradient, a rim of light, a soft inner shadow, a glint and
 // (for baked things) some texture. That takes heavy SVG filters, which Safari draws
@@ -14,21 +16,31 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const { svg, ART_IDS } = await import(path.join(ROOT, "src/art/art.ts"));
 const { person, PEOPLE_COUNT } = await import(path.join(ROOT, "src/art/people.ts"));
 
 const { scene, SCENE } = await import(path.join(ROOT, "src/art/scene.ts"));
+const { LOOKS } = await import(path.join(ROOT, "src/art/looks.ts"));
+const scenes = { scene, ...Object.fromEntries(Object.entries(LOOKS).map(([id, s]) => [`scene-${id}`, s])) };
 
 const { PUZZLE_DISHES } = await import(path.join(ROOT, "src/game/content.ts"));
 const PRIZES = Object.values(PUZZLE_DISHES);
-const jobs = Object.fromEntries(ART_IDS.map(id => [id, svg(id)]));
-for (let i = 0; i < PEOPLE_COUNT; i++) jobs[`face-${i}`] = person(i);
+const [, , mode, previewFile, previewOut, ...previewIds] = process.argv;
+const preview = mode === "--preview";
+let jobs;
+if (preview) {
+  const { frame } = await import(path.join(ROOT, "src/art/kit.ts"));
+  jobs = Object.fromEntries(Object.entries((await import(path.resolve(previewFile))).default).filter(([id]) => !previewIds.length || previewIds.includes(id)).map(([id, s]) => [id, frame(s)]));
+} else {
+  const { svg, ART_IDS } = await import(path.join(ROOT, "src/art/art.ts"));
+  jobs = Object.fromEntries(ART_IDS.map(id => [id, svg(id)]));
+  for (let i = 0; i < PEOPLE_COUNT; i++) jobs[`face-${i}`] = person(i);
+}
 
 /** Runs inside the page. */
-async function paint(jobs, ITEM_SIZE, scene, SCENE) {
+async function paint(jobs, ITEM_SIZE, scenes, SCENE) {
   const NS = "http://www.w3.org/2000/svg";
   const INK = "#4a2c22";
-  const GRAINY = new Set("syrupbiscuits shortbread loadedpotato fishpie toffeedoughnut baconburger lemontart fritters tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes".split(" "));
+  const GRAINY = new Set("syrupbiscuits shortbread loadedpotato fishpie toffeedoughnut baconburger lemontart fritters tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes carrotcake bananabread gingerbread churros strawberrytart pineapplepizza garlicbread spinachpie waffles berrywaffles panini hashbrown mushburger icewaffles nuttoast almondbiscuits honeycake granola limepie naan garlicnaan currynaan mushpizza baklava coconutcake orangecake lobsterroll almondcroissant trufflefries coconutprawns brownies honeywaffles celebrationcake mushpie pestopizza breakfastwaffles wellington chocorange trufflepizza pralinecroissant toad spicebuns samosas toffeepudding springrolls club scampi fishcakes bruschetta avotoast cheesyfries d-clay g-market g-island".split(" "));
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const css = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -108,7 +120,7 @@ async function paint(jobs, ITEM_SIZE, scene, SCENE) {
     const face = id.startsWith("face-");
     const SIZE = face ? 264 : ITEM_SIZE;
     const b = face ? { x: 1, y: -1, width: 62, height: 65 } : g.getBBox();
-    const pad = face ? 0 : 4;
+    const pad = face ? 0 : Math.max(4, ...[...g.querySelectorAll("[stroke-width]")].map(e => e.getAttribute("stroke-width") / 2 + 1.5));
     const side = face ? 66 : Math.max(b.width + pad * 2, b.height + pad * 2, 54);
     const x = b.x + b.width / 2 - side / 2;
     const y = face ? b.y : b.y + b.height / 2 - side / 2;
@@ -126,12 +138,14 @@ async function paint(jobs, ITEM_SIZE, scene, SCENE) {
     k.drawImage(big, 0, 0, SIZE, SIZE);
     out[id] = small.toDataURL("image/webp", 0.88).split(",")[1];
   }
-  const back = new Image();
-  back.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(scene);
-  await back.decode();
-  const wide = Object.assign(document.createElement("canvas"), SCENE);
-  wide.getContext("2d").drawImage(back, 0, 0);
-  out.scene = wide.toDataURL("image/webp", 0.85).split(",")[1];
+  for (const [id, markup] of Object.entries(scenes)) {
+    const back = new Image();
+    back.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup);
+    await back.decode();
+    const wide = Object.assign(document.createElement("canvas"), SCENE);
+    wide.getContext("2d").drawImage(back, 0, 0);
+    out[id] = wide.toDataURL("image/webp", 0.85).split(",")[1];
+  }
   document.body.innerHTML = "";
   const pre = document.body.appendChild(document.createElement("pre"));
   pre.id = "done";
@@ -143,11 +157,19 @@ const chrome = (dir, args) => execFileSync(CHROME, ["--headless=new", `--user-da
 const tmp = mkdtempSync(path.join(tmpdir(), "bistro-art-"));
 try {
   const page = path.join(tmp, "page.html");
-  writeFileSync(page, `<!DOCTYPE html><meta charset="utf-8"><body><script>const jobs=${JSON.stringify(jobs).replace(/</g, "\\u003c")};(${paint})(jobs,208,${JSON.stringify(scene).replace(/</g, "\\u003c")},${JSON.stringify(SCENE)}).catch(e=>{document.body.textContent="FAILED "+e.stack})</script>`);
+  writeFileSync(page, `<!DOCTYPE html><meta charset="utf-8"><body><script>const jobs=${JSON.stringify(jobs).replace(/</g, "\\u003c")};(${paint})(jobs,208,${JSON.stringify(preview ? {} : scenes).replace(/</g, "\\u003c")},${JSON.stringify(SCENE)}).catch(e=>{document.body.textContent="FAILED "+e.stack})</script>`);
   const dom = String(chrome(tmp, ["--virtual-time-budget=100000", "--dump-dom", "file://" + page]));
   const json = dom.match(/<pre id="done">([^<]*)<\/pre>/)?.[1];
   if (!json) throw new Error("Chrome did not finish: " + dom.slice(-600));
   const pics = JSON.parse(json);
+  if (preview) {
+    const html = path.join(tmp, "preview.html");
+    const n = Object.keys(pics).length;
+    writeFileSync(html, `<body style="margin:0;background:#fff6e4;display:grid;grid-template-columns:repeat(7,180px);font:12px sans-serif;text-align:center">${Object.entries(pics).map(([id, b]) => `<div><img width=130 src="data:image/webp;base64,${b}"><img width=40 src="data:image/webp;base64,${b}"><br>${id}</div>`).join("")}`);
+    chrome(tmp, [`--screenshot=${path.resolve(previewOut)}`, `--window-size=1260,${Math.ceil(n / 7) * 150 + 10}`, "file://" + html]);
+    console.log(`${n} drawings in ${previewOut}`);
+    process.exitCode = 0;
+  } else {
   const dir = path.join(ROOT, "public/art");
   mkdirSync(dir, { recursive: true });
   for (const f of readdirSync(dir)) if (f.endsWith(".webp") && !pics[f.slice(0, -5)]) rmSync(path.join(dir, f));
@@ -181,6 +203,7 @@ try {
       writeFileSync(sheet, `<body style="margin:0;background:#f7ead3;display:grid;grid-template-columns:repeat(10,130px);font:12px sans-serif;text-align:center">${ids.slice(n * 60, n * 60 + 60).map(i => `<div><img width=112 src="file://${dir}/${i}.webp"><br>${i}</div>`).join("")}`);
       chrome(tmp, [`--screenshot=${outDir}/sheet${n + 1}.png`, "--window-size=1300,820", "file://" + sheet]);
     }
+  }
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

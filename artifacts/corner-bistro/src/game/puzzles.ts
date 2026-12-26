@@ -33,7 +33,7 @@ export function layOut(p: Puzzle): PuzzleBoard {
   });
 }
 
-export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: number): DropKind {
+export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: number): Exclude<DropKind, "refuse"> {
   const a = board[from];
   const b = board[to];
   if (!a || a.ice || from === to) return "none";

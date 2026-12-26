@@ -1,15 +1,15 @@
 // The rules, as pure functions: each takes a state and returns a new one plus
 // the events that happened, which the screen turns into sound and movement.
 // There is deliberately no clock in here: nothing recharges, spoils or expires.
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPE_FOR, REGULARS, deviceMatches, effort, handRecipe, nextInChain, related, unlockLevel } from "./content.ts";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, NAMES, RECIPE_FOR, deviceMatches, effort, handRecipe, PUZZLE_DISHES, newAt, nextInChain, related, unlockLevel } from "./content.ts";
 import { fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 
 export const COLS = 7;
 export const ROWS = 9;
 export const CELLS = COLS * ROWS;
-export const MAX_GEN_LEVEL = 5;
+export const MAX_GEN_LEVEL = 7;
 export const START_STORAGE = 8;
-export const MAX_STORAGE = 28;
+export const MAX_STORAGE = 40;
 export const START_TABLES = 3;
 export const MAX_TABLES = 5;
 
@@ -55,15 +55,22 @@ export interface GameState {
   served: number;
   /** The last few dishes ordered, so new customers vary. */
   recent: string[];
+  /** Dishes just won or unlocked: somebody orders each of these soon. */
+  justWon: string[];
+  /** Things in the shop the player could afford when last looking, so the red dot only marks news. */
+  shopSeen: string[];
   binned: Piece | null;
   /** How often each person has been served. */
   visits: Record<number, number>;
-  /** Regulars who have asked for their secret dish. */
+  /** Secret dishes that have been asked for, by place in FAVOURITES. */
   secrets: Record<number, Secret>;
   /** Board puzzles by level: solved ones, and any left half done. */
   puzzles: Record<number, { done?: boolean; board?: (Piece | null)[]; past?: (Piece | null)[][] }>;
   /** Highest level whose puzzle the player has been shown. */
   puzzleSeen: number;
+  /** Café looks owned besides the first, and the one showing ("" is the first). */
+  looks: string[];
+  look: string;
   /** New orders until the next riddle. */
   riddleIn: number;
   nextUid: number;
@@ -102,13 +109,15 @@ export type GameEvent =
   | { t: "bin" }
   | { t: "store" }
   | { t: "serve"; coins: number; xp: number; order: number }
-  | { t: "level"; level: number; unlocked: string[]; coins: number }
-  | { t: "buy" }
+  | { t: "level"; level: number; unlocked: string[]; dishes: string[]; coins: number; stored: string[] }
+  | { t: "buy"; stored?: string }
+  | { t: "refuse"; at: number; device: string; food: string }
+  | { t: "sold"; id: string; coins: number }
   | { t: "thaw"; at: number }
-  | { t: "regular"; person: number }
+  | { t: "regular"; fav: number }
   | { t: "riddle"; person: number; dish: string; clues: string[]; fits: boolean[]; coins: number; better: string[] }
   | { t: "tried"; right: boolean }
-  | { t: "solved"; person: number; step: number; done: boolean; coins: number };
+  | { t: "solved"; fav: number; step: number; done: boolean; coins: number };
 
 export interface Result {
   state: GameState;
@@ -151,7 +160,7 @@ function discover(s: GameState, id: string, events: GameEvent[]) {
 export function isKnown(s: GameState, id: string): boolean {
   const secret = ITEMS[id].secret;
   if (ITEMS[id].puzzle) return !!s.puzzles[ITEMS[id].puzzle]?.done;
-  return !secret || (s.secrets[secret.person]?.step ?? 0) > secret.step;
+  return !secret || (s.secrets[secret.of]?.step ?? 0) > secret.step;
 }
 
 function make(s: GameState, id: string): Piece {
@@ -160,12 +169,16 @@ function make(s: GameState, id: string): Piece {
   return p;
 }
 
-/** Put a new fixture on the board, or in storage (even over its limit) when there is no room. */
-function placeFixture(s: GameState, id: string, near: number) {
+/** Can this be cooked now? Its recipe is known and its level has come. */
+export const canMake = (s: GameState, id: string): boolean => isKnown(s, id) && unlockLevel(id) <= s.level;
+
+/** Put a new fixture on the board, or in storage (even over its limit) when there is no room. True if it was stored. */
+function placeFixture(s: GameState, id: string, near: number): boolean {
   const at = nearestEmpty(s.board, near);
   const piece = make(s, id);
   if (at >= 0) s.board[at] = piece;
   else s.storage.push(piece);
+  return at < 0;
 }
 
 function pick<T>(list: T[], weight: (x: T) => number, rng: Rng): T {
@@ -188,18 +201,55 @@ export function orderReady(order: Order, have: Record<string, number>): boolean 
   return order.items.length > 0 && order.items.every(i => (have[i] ?? 0) >= order.items.filter(x => x === i).length);
 }
 
-/** The ingredient chains that unfinished orders still depend on. */
-export function neededChains(s: GameState): Set<string> {
+/** What the waiting orders still call for. */
+export interface Needs {
+  /** Loose food that an order needs just as it is: how many, and for which order and dish. */
+  keep: Map<string, { count: number; order: Order; dish: string }>;
+  /** Ingredient chains still to be merged, and the furthest step needed of each. */
+  chains: Map<string, number>;
+  /** Dishes, and parts of dishes, still to be made. */
+  make: Set<string>;
+}
+
+/** Everything in hand, with what has been put in devices so far. */
+export function larder(s: GameState): Record<string, number> {
   const have = stock(s);
-  const chains = new Set<string>();
-  const visit = (id: string) => {
-    if (have[id]) return;
-    const def = ITEMS[id];
-    if (def.chain) chains.add(def.chain);
-    else RECIPE_FOR[id].inputs.forEach(visit);
+  for (const p of s.board) for (const id of p?.hold ?? []) have[id] = (have[id] ?? 0) + 1;
+  return have;
+}
+
+/** Work through the orders, using up each piece of food once. Food waiting in the right device for a dish counts towards it. */
+export function needs(s: GameState, orders: Order[] = s.orders): Needs {
+  const loose = stock(s);
+  const inside: Record<string, number> = {};
+  for (const p of s.board) if (p?.cook) inside[p.cook] = (inside[p.cook] ?? 0) + 1;
+  const started = s.board.filter(p => p?.hold?.length);
+  const out: Needs = { keep: new Map(), chains: new Map(), make: new Set() };
+  const take = (id: string, order: Order, dish: string): boolean => {
+    if (inside[id]) return !!inside[id]--;
+    if (!loose[id]) return false;
+    loose[id] -= 1;
+    const old = out.keep.get(id);
+    if (old) old.count += 1;
+    else out.keep.set(id, { count: 1, order, dish });
+    return true;
   };
-  for (const o of s.orders) o.items.forEach(visit);
-  return chains;
+  const visit = (id: string, order: Order, dish: string) => {
+    if (take(id, order, dish)) return;
+    const def = ITEMS[id];
+    if (def.chain) out.chains.set(def.chain, Math.max(def.tier!, out.chains.get(def.chain) ?? 0));
+    else {
+      out.make.add(id);
+      const { via, inputs } = RECIPE_FOR[id];
+      const n = started.findIndex(p => p!.id === via && p!.hold!.every(h => inputs.includes(h)));
+      const held = n < 0 ? [] : started.splice(n, 1)[0]!.hold!;
+      inputs.filter(i => !held.includes(i)).forEach(i => visit(i, order, dish));
+    }
+  };
+  // Finished dishes first, so one espresso goes to whoever ordered an espresso.
+  const rest = orders.flatMap(order => order.items.filter(i => !take(i, order, i)).map(i => ({ i, order })));
+  for (const { i, order } of rest) visit(i, order, i);
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,11 +273,15 @@ export function newGame(rng: Rng = Math.random): GameState {
     seen: [],
     served: 0,
     recent: [],
+    justWon: [],
+    shopSeen: [],
     binned: null,
     visits: {},
     secrets: {},
     puzzles: {},
     puzzleSeen: 1,
+    looks: [],
+    look: "",
     riddleIn: 1,
     nextUid: 1,
   };
@@ -244,23 +298,32 @@ function seatLimit(seat: number, level: number): [min: number, max: number] {
   return [Math.min(8, 2 + level), Math.min(48, 14 + level * 3)];
 }
 
+/** The secret dish this person could ask for next, or -1: the second only once the first is solved. */
+export function nextFavourite(s: GameState, person: number): number {
+  return FAVOURITES.findIndex((f, i) => f.person === person && !s.secrets[i] && !FAVOURITES.slice(0, i).some((g, j) => g.person === person && (s.secrets[j]?.step ?? 0) < g.steps.length));
+}
+
 /** Never the same face twice in the room, and people whose secret dish is within reach drop in more. */
 function nextPerson(s: GameState, rng: Rng): number {
   const here = new Set(s.orders.map(o => o.person));
-  const free = REGULARS.map((_, i) => i).filter(i => !here.has(i));
-  return pick(free, i => (s.secrets[i] ? 1 : unlockLevel(REGULARS[i].dish) <= s.level + 1 ? 3 : 0.7), rng);
+  const free = NAMES.map((_, i) => i).filter(i => !here.has(i));
+  const weight = (i: number) => {
+    const next = nextFavourite(s, i);
+    return next < 0 ? 1 : unlockLevel(FAVOURITES[next].dish) <= s.level + 1 ? 3 : 0.7;
+  };
+  return pick(free, weight, rng);
 }
 
 /** Riddles start once there are enough dishes to choose between. */
 export const RIDDLE_LEVEL = 4;
 
 /** Every dish the kitchen can turn out now. */
-export const menuFor = (s: GameState): string[] => FOODS.filter(f => isDish(f.id) && isKnown(s, f.id) && unlockLevel(f.id) <= s.level).map(f => f.id);
+export const menuFor = (s: GameState): string[] => FOODS.filter(f => isDish(f.id) && canMake(s, f.id)).map(f => f.id);
 
 function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): Order {
   const [min, max] = seatLimit(seat, s.level);
   const taken = new Set([...s.orders.flatMap(o => o.items), ...avoid]);
-  const all = FOODS.filter(f => f.serve && isKnown(s, f.id) && unlockLevel(f.id) <= s.level && effort(f.id) <= max);
+  const all = FOODS.filter(f => f.serve && canMake(s, f.id) && effort(f.id) <= max);
   const fresh = all.filter(f => !taken.has(f.id));
   const base = fresh.length ? fresh : all;
   const inRange = base.filter(f => effort(f.id) >= min);
@@ -268,11 +331,14 @@ function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): 
   const weight = (f: { id: string }) =>
     (s.recent.includes(f.id) ? 0.15 : 1) * (s.level > 1 && unlockLevel(f.id) >= s.level - 1 ? 2.5 : 1) * (s.seen.includes(f.id) ? 1 : 1.6);
   const person = nextPerson(s, rng);
+  // Something new is ordered by name before long, so that winning it means something.
+  const news = s.justWon.find(id => canMake(s, id) && !taken.has(id) && effort(id) <= max);
   // Regulars often have the dish you worked out for them.
-  const usual = REGULARS[person].dish;
-  const first = isKnown(s, usual) && !taken.has(usual) && effort(usual) <= max && rng() < 0.4 ? usual : pick(pool, weight, rng).id;
+  const usual = FAVOURITES.filter(f => f.person === person && isKnown(s, f.dish) && !taken.has(f.dish) && effort(f.dish) <= max).map(f => f.dish);
+  const first = news ? news : usual.length && rng() < 0.4 ? usual[Math.floor(rng() * usual.length)] : pick(pool, weight, rng).id;
   // Now and then a craving instead of a name. Never the first table, which always has something simple.
-  if (s.level >= RIDDLE_LEVEL && seat > 0 && !s.orders.some(o => o.riddle) && --s.riddleIn <= 0) {
+  if (news) s.justWon = s.justWon.filter(id => id !== news);
+  else if (s.level >= RIDDLE_LEVEL && seat > 0 && !s.orders.some(o => o.riddle) && --s.riddleIn <= 0) {
     const ideas = pool.filter(f => isDish(f.id));
     const about = isDish(first) ? first : ideas.length ? pick(ideas, weight, rng).id : "latte";
     const riddle = writeRiddle(about, menuFor(s), rng);
@@ -287,10 +353,10 @@ function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): 
     if (!more.length) break;
     items.push(pick(more, weight, rng).id);
   }
-  s.recent = [...s.recent, ...items].slice(-10);
+  s.recent = [...s.recent, ...items].slice(-Math.min(30, 6 + s.level));
   return { uid: s.nextUid++, person, items };
 }
-export const PEOPLE = 16;
+export const PEOPLE = NAMES.length;
 
 /** Seat new customers at any empty tables. Changes `s` in place. */
 export function fillOrders(s: GameState, rng: Rng) {
@@ -321,8 +387,10 @@ export function chooseDish(state: GameState, uid: number, dish: string | null): 
 
 /** Times someone is served before they ask for their secret dish. */
 export const VISITS_TO_ASK = 3;
+/** The second favourite takes as many visits again. */
+export const visitsToAsk = (fav: number): number => (fav < NAMES.length ? 1 : 2) * VISITS_TO_ASK;
 
-export const xpForNext = (level: number) => 22 + 12 * Math.min(level, 25);
+export const xpForNext = (level: number) => 22 + 12 * Math.min(level, 25) + 5 * Math.max(0, Math.min(level, 40) - 25);
 
 /** Send a customer off with a different order. Free, as often as you like. */
 export function swapOrder(state: GameState, uid: number, rng: Rng = Math.random): Result {
@@ -360,23 +428,28 @@ export function serve(state: GameState, uid: number, rng: Rng = Math.random): Re
     s.xp -= xpForNext(s.level);
     s.level += 1;
     const unlocked: string[] = [];
+    const stored: string[] = [];
     for (const f of [...GENS, ...DEVICES]) {
       if (f.level !== s.level) continue;
-      placeFixture(s, f.id, 3 * COLS + 3);
+      if (placeFixture(s, f.id, 3 * COLS + 3)) stored.push(f.id);
       unlocked.push(f.id);
     }
     const coins = 20 + s.level * 5;
     s.coins += coins;
-    events.push({ t: "level", level: s.level, unlocked, coins });
+    const dishes = newAt(s.level);
+    // The first levels bring up to eleven at once, too many to queue without crowding out the riddles.
+    const first = [...dishes].sort(() => rng() - 0.5).slice(0, s.level > 20 ? dishes.length : 2);
+    s.justWon = [...s.justWon, ...first].slice(-12);
+    events.push({ t: "level", level: s.level, unlocked, dishes, coins, stored });
   }
   s.visits[order.person] = (s.visits[order.person] ?? 0) + 1;
   // One newcomer at a time, whoever has been in most; never a dish that cannot be made yet.
-  const asks = REGULARS.map((_, i) => i)
-    .filter(i => !s.secrets[i] && (s.visits[i] ?? 0) >= VISITS_TO_ASK && unlockLevel(REGULARS[i].dish) <= s.level)
-    .sort((a, b) => s.visits[b] - s.visits[a])[0];
+  const asks = NAMES.map((_, person) => ({ person, fav: nextFavourite(s, person) }))
+    .filter(({ person, fav }) => fav >= 0 && (s.visits[person] ?? 0) >= visitsToAsk(fav) && unlockLevel(FAVOURITES[fav].dish) <= s.level)
+    .sort((a, b) => s.visits[b.person] - s.visits[a.person])[0]?.fav;
   if (asks !== undefined) {
     s.secrets[asks] = { step: 0, tries: [], hints: [] };
-    events.push({ t: "regular", person: asks });
+    events.push({ t: "regular", fav: asks });
   }
   s.orders.splice(seat, 1);
   s.orders.splice(seat, 0, makeOrder(s, seat, rng, order.items));
@@ -394,7 +467,13 @@ export const GEN_ODDS: number[][] = [
   [0.35, 0.4, 0.25],
   [0.2, 0.35, 0.45],
   [0.1, 0.25, 0.4, 0.25],
+  [0.05, 0.15, 0.4, 0.4],
+  [0, 0.1, 0.3, 0.4, 0.2],
 ];
+
+/** Which steps of a chain a generator of this level can give: never the last, which is always yours to merge. */
+export const givesSteps = (chain: string, level: number): number[] =>
+  [...new Set(GEN_ODDS[level - 1].flatMap((odds, i) => (odds ? [Math.min(i, CHAINS[chain].items.length - 2)] : [])))];
 
 export function tapGenerator(state: GameState, at: number, rng: Rng = Math.random): Result {
   const gen = GENS.find(g => g.id === state.board[at]?.id);
@@ -402,17 +481,19 @@ export function tapGenerator(state: GameState, at: number, rng: Rng = Math.rando
   const to = nearestEmpty(state.board, at);
   if (to < 0) return none(state, { t: "full" });
   const s = clone(state);
+  // Lean towards what the waiting customers need, so tapping is rarely wasted.
+  const needed = needs(s).chains;
+  const lean = rng() < 0.8;
   let chains = gen.chains;
   if (s.focus[gen.id]) chains = [s.focus[gen.id]];
   else {
-    // Lean towards what the waiting customers need, so tapping is rarely wasted.
-    const needed = neededChains(s);
     const useful = chains.filter(c => needed.has(c));
-    if (useful.length && rng() < 0.8) chains = useful;
+    if (useful.length && lean) chains = useful;
   }
-  const items = CHAINS[chains[Math.floor(rng() * chains.length)]].items;
+  const chain = chains[Math.floor(rng() * chains.length)];
+  const items = CHAINS[chain].items;
   const odds = GEN_ODDS[(s.genLevel[gen.id] ?? 1) - 1];
-  const tier = Math.min(pick(odds.map((_, i) => i), i => odds[i], rng), items.length - 2);
+  const tier = Math.min(pick(odds.map((_, i) => i), i => odds[i], rng), items.length - 2, lean ? (needed.get(chain) ?? 9) - 1 : 9);
   const piece = make(s, items[tier]);
   s.board[to] = piece;
   const events: GameEvent[] = [{ t: "spawn", uid: piece.uid, from: at, to }];
@@ -420,7 +501,7 @@ export function tapGenerator(state: GameState, at: number, rng: Rng = Math.rando
   return { state: s, events };
 }
 
-export type DropKind = "move" | "swap" | "merge" | "combine" | "insert" | "none";
+export type DropKind = "move" | "swap" | "merge" | "combine" | "insert" | "refuse" | "none";
 
 /** What dropping the piece at `from` onto `to` would do. Also used to light up targets while dragging. */
 export function dropKind(s: GameState, from: number, to: number): DropKind {
@@ -432,8 +513,8 @@ export function dropKind(s: GameState, from: number, to: number): DropKind {
   if (ITEMS[a.id].kind === "food") {
     if (ITEMS[b.id].kind === "device") {
       const contents = b.cook ? [] : b.hold ?? [];
-      if (deviceMatches(b.id, [...contents, a.id], id => isKnown(s, id)).length) return "insert";
-    } else if (handRecipe(a.id, b.id, id => isKnown(s, id))) return "combine";
+      return deviceMatches(b.id, [...contents, a.id], id => canMake(s, id)).length ? "insert" : "refuse";
+    } else if (handRecipe(a.id, b.id, id => canMake(s, id))) return "combine";
   }
   return "swap";
 }
@@ -441,6 +522,7 @@ export function dropKind(s: GameState, from: number, to: number): DropKind {
 export function drop(state: GameState, from: number, to: number): Result {
   const kind = dropKind(state, from, to);
   if (kind === "none") return none(state);
+  if (kind === "refuse") return none(state, { t: "refuse", at: to, device: state.board[to]!.id, food: state.board[from]!.id });
   let s = clone(state);
   const events: GameEvent[] = [];
   const a = s.board[from]!;
@@ -450,7 +532,7 @@ export function drop(state: GameState, from: number, to: number): Result {
     s.board[from] = b;
     events.push({ t: "move" });
   } else if (kind === "merge" || kind === "combine") {
-    const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, x => isKnown(s, x))!.out;
+    const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, x => canMake(s, x))!.out;
     const piece = make(s, id);
     s.board[from] = null;
     s.board[to] = piece;
@@ -467,7 +549,7 @@ export function drop(state: GameState, from: number, to: number): Result {
     const device = s.board[to]!;
     device.hold = [...(device.hold ?? []), a.id];
     events.push({ t: "insert", at: to, id: a.id });
-    const match = deviceMatches(device.id, device.hold, id => isKnown(s, id)).find(r => r.inputs.length === device.hold!.length);
+    const match = deviceMatches(device.id, device.hold, id => canMake(s, id)).find(r => r.inputs.length === device.hold!.length);
     if (match) {
       device.hold = [];
       device.cook = match.out;
@@ -514,20 +596,27 @@ export function emptyDevice(state: GameState, at: number): Result {
   return { state: s, events };
 }
 
-/** Cut a merged ingredient back into two of the step below. */
+/** What a piece comes apart into: two of the step below, or the two foods it was put together from. */
+export function parts(id: string): [string, string] | null {
+  const { chain, tier } = ITEMS[id];
+  if (chain) return tier! > 1 ? [CHAINS[chain].items[tier! - 2], CHAINS[chain].items[tier! - 2]] : null;
+  const r = RECIPE_FOR[id];
+  return r?.via === "hand" && r.inputs.length === 2 ? [r.inputs[0], r.inputs[1]] : null;
+}
+
+/** Undo a merge, or a combination made by hand. */
 export function split(state: GameState, at: number): Result {
-  const def = ITEMS[state.board[at]?.id ?? ""];
-  if (!def?.chain || def.tier! < 2) return none(state);
+  const into = state.board[at] ? parts(state.board[at]!.id) : null;
+  if (!into) return none(state);
   const to = nearestEmpty(state.board, at);
   if (to < 0) return none(state, { t: "full" });
   const s = clone(state);
-  const lower = CHAINS[def.chain].items[def.tier! - 2];
   const events: GameEvent[] = [];
-  s.board[at] = make(s, lower);
-  const second = make(s, lower);
+  s.board[at] = make(s, into[0]);
+  const second = make(s, into[1]);
   s.board[to] = second;
   events.push({ t: "spawn", uid: second.uid, from: at, to });
-  discover(s, lower, events);
+  for (const id of new Set(into)) discover(s, id, events);
   return { state: s, events };
 }
 
@@ -561,9 +650,36 @@ export function unstore(state: GameState, index: number): Result {
   return none(s, { t: "store" });
 }
 
-/** Throw food away. Generators and devices cannot be binned. */
+/** Bring back from storage everything this order is waiting for, as far as there is room. */
+export function fetchFor(state: GameState, uid: number): Result {
+  let s = state;
+  for (const id of shelved(state, state.orders.filter(o => o.uid === uid))) {
+    const r = unstore(s, s.storage.findIndex(p => p.id === id));
+    if (r.state === s) return s === state ? r : none(s, { t: "store" }, { t: "full" });
+    s = r.state;
+  }
+  return s === state ? none(state) : none(s, { t: "store" });
+}
+
+/** Ingredients an order needs that are in storage and not on the board. Finished dishes are served from there. */
+export function shelved(s: GameState, orders: Order[] = s.orders): string[] {
+  const board = new Set(s.board.map(p => p?.id));
+  return [...needs(s, orders).keep].filter(([id, k]) => id !== k.dish && !board.has(id)).map(([id]) => id);
+}
+
+const deviceCost = (id: string): number => 120 + DEVICES.find(d => d.id === id)!.level * 10;
+
+/** Throw food away, or sell a second device for what it cost. Other equipment cannot be binned. */
 export function bin(state: GameState, at: number): Result {
   const p = state.board[at];
+  if (p && state.extra.includes(p.id) && !p.cook && !p.hold?.length) {
+    const s = clone(state);
+    const coins = deviceCost(p.id);
+    s.board[at] = null;
+    s.extra = s.extra.filter(x => x !== p.id);
+    s.coins += coins;
+    return none(s, { t: "sold", id: p.id, coins });
+  }
   if (!p || ITEMS[p.id].kind !== "food") return none(state, { t: "nope" });
   const s = clone(state);
   s.binned = p;
@@ -593,22 +709,50 @@ export interface Upgrade {
   cost: number;
 }
 
-const GEN_COST = [50, 120, 260, 500];
+const GEN_COST = [50, 120, 260, 500, 800, 1200];
 
 export function upgrades(s: GameState): Upgrade[] {
   const list: Upgrade[] = [];
   for (const g of GENS) {
     const lv = s.genLevel[g.id] ?? 1;
     if (g.level > s.level || lv >= MAX_GEN_LEVEL) continue;
-    list.push({ key: `gen:${g.id}`, icon: g.id, name: `${g.name}, level ${lv + 1}`, detail: "More advanced ingredients", cost: GEN_COST[lv - 1] });
+    list.push({ key: `gen:${g.id}`, icon: g.id, name: `${g.name}, level ${lv + 1}`, detail: "Starts further along, so fewer merges", cost: GEN_COST[lv - 1] });
   }
   if (s.storageCap < MAX_STORAGE)
     list.push({ key: "storage", icon: "storage", name: "Four more shelves", detail: `Storage grows to ${s.storageCap + 4}`, cost: 40 + (s.storageCap - START_STORAGE) * 15 });
   if (s.tables < MAX_TABLES)
     list.push({ key: "table", icon: "table", name: "Another table", detail: `${s.tables + 1} customers at a time`, cost: s.tables === 3 ? 150 : 400 });
   for (const d of DEVICES)
-    if (d.level <= s.level && !s.extra.includes(d.id)) list.push({ key: `dev:${d.id}`, icon: d.id, name: `Second ${d.name.toLowerCase()}`, detail: "Cook two things at once", cost: 120 + d.level * 10 });
+    if (d.level <= s.level && !s.extra.includes(d.id)) list.push({ key: `dev:${d.id}`, icon: d.id, name: `Second ${d.name.toLowerCase()}`, detail: "Can be sold back", cost: deviceCost(d.id) });
   return list;
+}
+
+/** Ways to redecorate the café. Purely for show. */
+export const LOOKS = [
+  { id: "garden", name: "Garden terrace", cost: 400 },
+  { id: "seaside", name: "Harbour café", cost: 700 },
+  { id: "evening", name: "City at night", cost: 1000 },
+  { id: "winter", name: "Winter cabin", cost: 1400 },
+];
+
+/** Affordable things the player has not seen as affordable before. A second device is never news. */
+export function shopNews(s: GameState): string[] {
+  const offers = [...upgrades(s).filter(u => !u.key.startsWith("dev:")), ...LOOKS.filter(l => !s.looks.includes(l.id)).map(l => ({ key: "look:" + l.id, cost: l.cost }))];
+  return offers.filter(o => o.cost <= s.coins).map(o => `${o.key}@${o.cost}`).filter(k => !s.shopSeen.includes(k));
+}
+
+/** Buy a look, or switch to one already owned ("" is the first). */
+export function setLook(state: GameState, id: string): Result {
+  const look = LOOKS.find(l => l.id === id);
+  const owned = !id || state.looks.includes(id);
+  if (!owned && (!look || look.cost > state.coins)) return none(state, { t: "nope" });
+  const s = clone(state);
+  if (!owned) {
+    s.coins -= look!.cost;
+    s.looks.push(id);
+  }
+  s.look = id;
+  return none(s, { t: "buy" });
 }
 
 export function buy(state: GameState, key: string, rng: Rng = Math.random): Result {
@@ -624,31 +768,65 @@ export function buy(state: GameState, key: string, rng: Rng = Math.random): Resu
     fillOrders(s, rng);
   } else {
     s.extra.push(id);
-    placeFixture(s, id, 3 * COLS + 3);
+    if (placeFixture(s, id, 3 * COLS + 3)) return none(s, { t: "buy", stored: id });
   }
   return none(s, { t: "buy" });
 }
 
-/** Two pieces that would merge, or an item that belongs in a waiting dish: a nudge when the player pauses. */
-export function findHint(s: GameState): number[] | null {
-  const at = new Map<string, number>();
-  for (let i = 0; i < CELLS; i++) {
-    const p = s.board[i];
-    if (!p || !nextInChain(p.id)) continue;
-    const other = at.get(p.id);
-    if (other !== undefined) return [other, i];
-    at.set(p.id, i);
-  }
-  return null;
+export interface Advice {
+  /** The piece to pick up, and where to drop it. */
+  squares: [number, number];
+  kind: "insert" | "combine" | "merge";
+  /** What it leads to. */
+  id: string;
 }
+
+/** A good next move: finish something ordered, else merge towards it, else tidy up a pair. Never uses up food an order needs as it is. */
+export function advise(s: GameState): Advice | null {
+  const { keep, chains, make } = needs(s);
+  // What is ready to serve is not an ingredient.
+  const spare = stock(s);
+  for (const o of s.orders) for (const i of o.items) if (spare[i]) spare[i] -= 1;
+  const find = (id: string) => (spare[id] ? s.board.findIndex(p => p?.id === id) : -1);
+  for (const id of make) {
+    const r = RECIPE_FOR[id];
+    if (r.via === "hand") {
+      const [a, b] = r.inputs.map(find);
+      if (a >= 0 && b >= 0) return { squares: [a, b], kind: "combine", id };
+      continue;
+    }
+    for (let at = 0; at < CELLS; at++) {
+      const d = s.board[at];
+      if (d?.id !== r.via || d.cook || !(d.hold ?? []).every(h => r.inputs.includes(h))) continue;
+      const left = r.inputs.filter(i => !d.hold?.includes(i));
+      const ready = left.map(find);
+      if (ready.length && ready.every(x => x >= 0)) return { squares: [ready[0], at], kind: "insert", id };
+    }
+  }
+  const have = stock(s);
+  const pairs: { squares: [number, number]; id: string; useful: boolean }[] = [];
+  const first = new Map<string, number>();
+  for (let at = 0; at < CELLS; at++) {
+    const id = s.board[at]?.id;
+    const next = id && nextInChain(id);
+    if (!id || !next || have[id] - (keep.get(id)?.count ?? 0) < 2) continue;
+    const other = first.get(id);
+    if (other === undefined) first.set(id, at);
+    else pairs.push({ squares: [other, at], id: next, useful: (chains.get(ITEMS[id].chain!) ?? 0) > ITEMS[id].tier! });
+  }
+  const best = pairs.find(p => p.useful) ?? pairs[0];
+  return best ? { squares: best.squares, kind: "merge", id: best.id } : null;
+}
+
+export const findHint = (s: GameState): number[] | null => advise(s)?.squares ?? null;
 
 // ---------------------------------------------------------------------------
 // The test kitchen: working out a regular's secret dish
 // ---------------------------------------------------------------------------
 
 /** What the player has to find for a step: its ingredients, leaving out what the step before made. */
-export function stepNeeds(person: number, step: number): { foods: string[]; via: string } {
-  const r = REGULARS[person].steps[step];
+export function stepNeeds(fav: number, step: number): { foods: string[]; via: string } {
+  const r = FAVOURITES[fav].steps[step];
   return { foods: r.inputs.filter(i => ITEMS[i].secret === undefined), via: r.via };
 }
 
@@ -663,14 +841,14 @@ export function ruledOut(secret: Secret): Set<string> {
 }
 
 /** Try some foods cooked one way. Nothing is used up; the regular says how close it was. */
-export function experiment(state: GameState, person: number, foods: string[], via: string): Result {
-  const secret = state.secrets[person];
-  if (!secret || secret.step >= REGULARS[person].steps.length || !foods.length || new Set(foods).size !== foods.length) return none(state, { t: "nope" });
+export function experiment(state: GameState, fav: number, foods: string[], via: string): Result {
+  const secret = state.secrets[fav];
+  if (!secret || secret.step >= FAVOURITES[fav].steps.length || !foods.length || new Set(foods).size !== foods.length) return none(state, { t: "nope" });
   const s = clone(state);
-  const mine = s.secrets[person];
+  const mine = s.secrets[fav];
   const step = mine.step;
-  const need = stepNeeds(person, step);
-  const other = REGULARS[person].steps.flatMap((_, i) => (i === step || i < step ? [] : stepNeeds(person, i).foods));
+  const need = stepNeeds(fav, step);
+  const other = FAVOURITES[fav].steps.flatMap((_, i) => (i === step || i < step ? [] : stepNeeds(fav, i).foods));
   const right = foods.filter(f => need.foods.includes(f));
   const missing = need.foods.filter(f => !foods.includes(f));
   const rest = foods.filter(f => !right.includes(f));
@@ -682,22 +860,23 @@ export function experiment(state: GameState, person: number, foods: string[], vi
   if (!solved) return none(s, { t: "tried", right: false });
   mine.step += 1;
   mine.hints = [];
-  const done = mine.step >= REGULARS[person].steps.length;
-  const coins = done ? 60 + effort(REGULARS[person].dish) * 4 : 0;
+  const done = mine.step >= FAVOURITES[fav].steps.length;
+  if (done) s.justWon = [FAVOURITES[fav].dish, ...s.justWon];
+  const coins = done ? 60 + effort(FAVOURITES[fav].dish) * 4 : 0;
   s.coins += coins;
-  return none(s, { t: "solved", person, step, done, coins });
+  return none(s, { t: "solved", fav, step, done, coins });
 }
 
 /** Reveal one more thing about the current step. Free; the cooking method comes last. */
-export function askHint(state: GameState, person: number, rng: Rng = Math.random): Result {
-  const secret = state.secrets[person];
-  if (!secret || secret.step >= REGULARS[person].steps.length) return none(state);
-  const need = stepNeeds(person, secret.step);
+export function askHint(state: GameState, fav: number, rng: Rng = Math.random): Result {
+  const secret = state.secrets[fav];
+  if (!secret || secret.step >= FAVOURITES[fav].steps.length) return none(state);
+  const need = stepNeeds(fav, secret.step);
   const left = need.foods.filter(f => !secret.hints.includes(f));
   const next = left.length ? left[Math.floor(rng() * left.length)] : secret.hints.includes(need.via) ? null : need.via;
   if (!next) return none(state);
   const s = clone(state);
-  s.secrets[person].hints.push(next);
+  s.secrets[fav].hints.push(next);
   return none(s, { t: "move" });
 }
 
@@ -719,6 +898,7 @@ export function keepPuzzle(state: GameState, level: number, board: (Piece | null
 export function winPuzzle(state: GameState, level: number): { state: GameState; coins: number } {
   const s = clone(state);
   const coins = s.puzzles[level]?.done ? 0 : puzzleReward(level);
+  if (coins) s.justWon = [PUZZLE_DISHES[level], ...s.justWon];
   s.puzzles[level] = { done: true };
   s.coins += coins;
   return { state: s, coins };

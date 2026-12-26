@@ -1,6 +1,6 @@
-import { CHAINS, DEVICES, GENS, ITEMS, nextInChain, usedIn } from "../game/content";
-import { findHint, isKnown, orderReady } from "../game/engine";
-import type { GameState } from "../game/engine";
+import { CHAINS, GENS, ITEMS, NAMES, deviceMatches, nextInChain, unlockLevel, usedIn } from "../game/content";
+import { advise, canMake, isKnown, needs, orderReady, parts, shelved } from "../game/engine";
+import type { GameState, Piece } from "../game/engine";
 import { Art } from "./Art";
 
 interface Props {
@@ -8,6 +8,8 @@ interface Props {
   /** Square of the selected piece, or -1. */
   at: number;
   have: Record<string, number>;
+  /** The last save failed. */
+  unsaved: boolean;
   onStorage: () => void;
   onBin: () => void;
   onInfo: (id: string) => void;
@@ -16,28 +18,56 @@ interface Props {
   onFocus: (gen: string, chain: string) => void;
 }
 
-/** What to do next, in one line. Walks a new player through their first order. */
+const low = (id: string) => ITEMS[id].name.toLowerCase();
+
+/** What to do next, in one line. Walks a new player through their first orders. */
 function tip(s: GameState, have: Record<string, number>): string {
   if (s.orders.some(o => orderReady(o, have))) return "An order is ready. Tap the customer to serve it.";
-  if (s.served < 2) {
-    if (have.bean3) return "Drag the ground coffee onto the coffee machine.";
-    if (findHint(s)) return "Drag one item onto a matching one to merge them.";
-    return "Tap the coffee cart for ingredients. Hold it for lots.";
+  if (s.served >= 2) return "Tap a customer to see how their dish is made.";
+  const next = advise(s);
+  if (next?.kind === "insert") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
+  if (next?.kind === "combine") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
+  if (next) {
+    const goal = needs(s).chains.get(ITEMS[next.id].chain!);
+    return `Drag two matching pieces together${goal ? `. Keep merging until you have ${low(CHAINS[ITEMS[next.id].chain!].items[goal - 1])}` : ""}.`;
   }
-  return "Tap a customer to see how their dish is made.";
+  return "Tap the coffee cart for ingredients. Hold it for lots.";
 }
 
-export function Tray({ state, at, have, onStorage, onBin, onInfo, onSplit, onEmpty, onFocus }: Props) {
+/** What a half-filled device is waiting for: the dish somebody ordered, or the only one it can still become. */
+function missing(s: GameState, p: Piece): string | null {
+  const matches = deviceMatches(p.id, p.hold!, id => canMake(s, id));
+  const { make } = needs(s);
+  const r = matches.find(m => make.has(m.out)) ?? (matches.length === 1 ? matches[0] : undefined);
+  return r ? `For ${low(r.out)}, add ${r.inputs.filter(i => !p.hold!.includes(i)).map(low).join(" and ")}.` : null;
+}
+
+/** What a piece of food is good for just now. */
+function purpose(s: GameState, id: string): string {
+  const wanted = needs(s).keep.get(id);
+  const next = nextInChain(id);
+  const known = usedIn(id, x => isKnown(s, x)).map(r => unlockLevel(r.out));
+  const usable = known.some(lv => lv <= s.level);
+  if (wanted) return wanted.dish === id ? `${NAMES[wanted.order.person]} is waiting for this` : `Needed for ${NAMES[wanted.order.person]}'s ${low(wanted.dish)}`;
+  if (next) return `Merge two for ${low(next)}`;
+  if (ITEMS[id].serve) return usable ? "Ready to serve, or to use in a dish" : "Ready to serve";
+  if (usable) return "Ready to use";
+  return known.length ? `Used from level ${Math.min(...known)}` : "Nothing uses this yet";
+}
+
+export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSplit, onEmpty, onFocus }: Props) {
   const p = at >= 0 ? state.board[at] : null;
   const def = p ? ITEMS[p.id] : null;
-  let body = <p className="tip">{tip(state, have)}</p>;
+  const learning = state.served < 2;
+  let body = <p className="tip">{unsaved ? "Progress can't be saved on this device right now." : tip(state, have)}</p>;
 
   if (p && def?.kind === "gen") {
     const gen = GENS.find(g => g.id === p.id)!;
     const focus = state.focus[gen.id] ?? "";
-    body = (
+    // While learning, the whole width goes to the tip.
+    if (!learning) body = (
       <>
-        <div className="words"><b>{def.name}</b><small>Level {state.genLevel[gen.id] ?? 1} · choose what it gives</small></div>
+        <div className="words"><b>{def.name}</b><small>Level {state.genLevel[gen.id] ?? 1}</small></div>
         <div className="chips">
           <button className={focus ? "" : "on"} onClick={() => onFocus(gen.id, "")}>Any</button>
           {gen.chains.map(c => (
@@ -47,27 +77,26 @@ export function Tray({ state, at, have, onStorage, onBin, onInfo, onSplit, onEmp
       </>
     );
   } else if (p && def?.kind === "device") {
-    const dev = DEVICES.find(d => d.id === p.id)!;
+    const add = p.hold?.length ? missing(state, p) : null;
+    const room = state.board.some(x => !x);
     body = (
       <>
         <div className="words">
           <b>{def.name}</b>
-          <small>{p.cook ? `Making ${ITEMS[p.cook].name.toLowerCase()}. Tap to finish now.` : p.hold?.length ? `Has ${p.hold.map(h => ITEMS[h].name.toLowerCase()).join(" and ")}. Needs more.` : "Drop ingredients on it"}</small>
+          <small>{p.cook ? (room ? `Making ${low(p.cook)}. Tap to finish now.` : `${ITEMS[p.cook].name} is ready. Free a square for it.`) : add ?? (p.hold?.length ? `Has ${p.hold.map(low).join(" and ")}. Needs more.` : learning ? tip(state, have) : "Drop ingredients on it")}</small>
         </div>
         {p.hold?.length ? <button className="small" onClick={onEmpty}>Take out</button> : null}
-        <button className="small" onClick={() => onInfo(dev.id)}>Recipes</button>
+        {!add && !p.hold?.length && <button className="small" onClick={() => onInfo(p.id)}>Recipes</button>}
       </>
     );
   } else if (p && def) {
-    const next = nextInChain(p.id);
-    const uses = usedIn(p.id, id => isKnown(state, id)).length;
     body = (
       <>
         <div className="words">
           <b>{def.name}</b>
-          <small>{next ? `Merge two for ${ITEMS[next].name.toLowerCase()}` : def.chain && uses ? "Fully merged. Ready to use." : uses ? "Can be combined further" : "Ready to serve"}</small>
+          <small>{learning ? tip(state, have) : purpose(state, p.id)}</small>
         </div>
-        {def.chain && def.tier! > 1 && <button className="small" onClick={onSplit}>Split</button>}
+        {parts(p.id) && <button className="small" onClick={onSplit}>Split</button>}
         <button className="small" onClick={() => onInfo(p.id)}>Info</button>
       </>
     );
@@ -75,7 +104,7 @@ export function Tray({ state, at, have, onStorage, onBin, onInfo, onSplit, onEmp
 
   return (
     <footer className="tray">
-      <button className="slot" data-drop="storage" onClick={onStorage} aria-label={`Storage, ${state.storage.length} of ${state.storageCap} used`}>
+      <button className={"slot" + (shelved(state).length ? " dot" : "")} data-drop="storage" onClick={onStorage} aria-label={`Storage, ${state.storage.length} of ${state.storageCap} used`}>
         <Art id="storage" />
         <em>{state.storage.length}/{state.storageCap}</em>
       </button>

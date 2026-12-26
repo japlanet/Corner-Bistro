@@ -1,16 +1,16 @@
 // The café behind the customers. Rendered softly out of focus by tools/render-art.mjs.
 
-const bottle = (x: number, y: number, h: number, f: string) =>
+export const bottle = (x: number, y: number, h: number, f: string) =>
   `<path d="M${x} ${y}v-${h * 0.62}c0-8 7-8 7-16v-${h * 0.2}h8v${h * 0.2}c0 8 7 8 7 16v${h * 0.62}z" fill="${f}"/><rect x="${x + 3}" y="${y - h * 0.5}" width="4" height="${h * 0.42}" fill="#fff" opacity=".4"/>`;
-const jar = (x: number, y: number, w: number, h: number, f: string) =>
+export const jar = (x: number, y: number, w: number, h: number, f: string) =>
   `<rect x="${x}" y="${y - h}" width="${w}" height="${h}" rx="5" fill="${f}"/><rect x="${x - 2}" y="${y - h - 9}" width="${w + 4}" height="10" rx="3" fill="#7a4526"/><rect x="${x + 4}" y="${y - h + 5}" width="5" height="${h - 12}" fill="#fff" opacity=".45"/>`;
-const mug = (x: number, y: number, f: string) =>
+export const mug = (x: number, y: number, f: string) =>
   `<path d="M${x + 24} ${y - 22}c14-2 14 16 0 14" fill="none" stroke="${f}" stroke-width="5"/><path d="M${x} ${y - 28}h26v20c0 5-3 8-8 8h-10c-5 0-8-3-8-8z" fill="${f}"/><rect x="${x + 4}" y="${y - 24}" width="4" height="16" fill="#fff" opacity=".5"/>`;
 const shelf = (x: number, y: number, w: number) =>
   `<rect x="${x}" y="${y}" width="${w}" height="11" rx="2" fill="#8a5028"/><rect x="${x}" y="${y}" width="${w}" height="4" rx="2" fill="#c07f45"/><rect x="${x + 6}" y="${y + 11}" width="${w - 12}" height="8" fill="#5a2c12" opacity=".25"/>`;
-const lamp = (x: number, y: number) =>
+export const lamp = (x: number, y: number) =>
   `<circle cx="${x}" cy="${y + 40}" r="150" fill="url(#glow)"/><path d="M${x} -10V${y}" stroke="#4a2a1a" stroke-width="4"/><path d="M${x - 40} ${y + 36}c2-24 16-38 40-38s38 14 40 38z" fill="url(#shade)"/><ellipse cx="${x}" cy="${y + 37}" rx="38" ry="8" fill="#fff3c4"/>`;
-const leafy = (x: number, y: number) =>
+export const leafy = (x: number, y: number) =>
   Array.from({ length: 11 }, (_, i) => `<ellipse cx="${x}" cy="${y - 46}" rx="12" ry="44" fill="${["#4f9a4a", "#6cb255", "#3f8443"][i % 3]}" transform="rotate(${(i - 5) * 21} ${x} ${y})"/>`).join("") + `<path d="M${x - 34} ${y - 8}h68l-9 56h-50z" fill="#d9764a"/><rect x="${x - 38}" y="${y - 14}" width="76" height="14" rx="4" fill="#eb8d5e"/>`;
 const bokeh = [[430, 150, 26, "#ffe9a8"], [520, 120, 18, "#fff"], [600, 175, 30, "#ffd98a"], [690, 135, 20, "#fff6d8"], [760, 170, 24, "#ffe9a8"], [560, 220, 16, "#fff"]]
   .map(([x, y, r, f]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" opacity=".45"/>`).join("");

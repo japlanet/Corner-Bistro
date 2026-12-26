@@ -140,7 +140,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
         fx={fx}
         hint={hint}
         cookMs={0}
-        maxCell={84}
+        maxCell={128}
         onTap={at => {
           audio.playTick();
           setNote("");

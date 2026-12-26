@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { DEVICES, ITEMS, RECIPE_FOR, REGULARS } from "../game/content";
-import { menuFor } from "../game/engine";
+import { DEVICES, ITEMS, RECIPE_FOR, NAMES } from "../game/content";
+import { larder, menuFor } from "../game/engine";
 import type { GameEvent, GameState, Order } from "../game/engine";
 import { CLUES } from "../game/riddles";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
-import { HowTo } from "./Sheets";
+import { Fetch, HowTo } from "./Sheets";
 
 /** The same order always words its clues the same way. */
 export const clueText = (key: string, uid: number): string => CLUES[key].says[uid % CLUES[key].says.length];
 
 /** A customer's craving, and the whole menu to choose from. */
-export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoose, onServe, onItem, onSwap }: {
+export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoose, onServe, onItem, onSwap, onFetch }: {
   order: Order;
   state: GameState;
   have: Record<string, number>;
@@ -24,14 +24,15 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
   onServe: (dish: string) => void;
   onItem: (id: string) => void;
   onSwap: () => void;
+  onFetch: () => void;
 }) {
   const [shelf, setShelf] = useState("all");
   const chosen = order.items[0];
-  const name = REGULARS[order.person].name;
+  const name = NAMES[order.person];
   const craving = (
     <ul className="craving">{order.riddle!.map(c => <li key={c}>{clueText(c, order.uid)}</li>)}</ul>
   );
-  const title = <><span className="big"><Face n={order.person} /></span>{name} fancies…</>;
+  const title = <><span className="big bust"><Face n={order.person} /></span>{name} fancies…</>;
   const swap = (
     <>
       <button className="wide" onClick={onSwap}>Swap for a different order</button>
@@ -45,7 +46,8 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
         {craving}
         <h3>You're making</h3>
         <button className="heading" onClick={() => onItem(chosen)}><Art id={chosen} /><b>{ITEMS[chosen].name}</b>{have[chosen] ? <em>Ready</em> : null}</button>
-        {!have[chosen] && <HowTo id={chosen} have={have} onItem={onItem} />}
+        {!have[chosen] && <HowTo id={chosen} have={have} spare={larder(state)} onItem={onItem} />}
+        <Fetch state={state} order={order} onFetch={onFetch} />
         <button className="wide" onClick={() => onChoose(null)}>Choose something else</button>
         {swap}
       </Panel>

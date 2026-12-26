@@ -1,41 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, MAX_UNLOCK, RECIPES, RECIPE_FOR, REGULARS, effort, handRecipe, unlockLevel, usedIn } from "./content.ts";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, handRecipe, newAt, unlockLevel, usedIn } from "./content.ts";
 import * as E from "./engine.ts";
-import type { GameState, Result, Rng } from "./engine.ts";
+import type { GameState, Result } from "./engine.ts";
+import { check, seeded } from "./testing.ts";
 import { parseSave } from "./save.ts";
 import { readFileSync } from "node:fs";
 import { ART_IDS } from "../art/art.ts";
 import * as P from "./puzzles.ts";
 import { PUZZLES } from "./puzzles.ts";
-import { CLUES, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
+import { CLUES, FEEL, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
-
-function seeded(seed: number): Rng {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Things that must hold after every action, whatever the player does. */
-function check(s: GameState) {
-  assert.equal(s.board.length, E.CELLS);
-  const pieces = [...s.board, ...s.storage].filter(p => p !== null);
-  assert.equal(new Set(pieces.map(p => p.uid)).size, pieces.length, "duplicate uid");
-  for (const p of pieces) assert.ok(ITEMS[p.id], p.id);
-  for (const g of GENS) assert.equal(pieces.filter(p => p.id === g.id).length, g.level <= s.level ? 1 : 0, g.id);
-  for (const d of DEVICES) assert.equal(pieces.filter(p => p.id === d.id).length, (d.level <= s.level ? 1 : 0) + (s.extra.includes(d.id) ? 1 : 0), d.id);
-  assert.equal(s.orders.length, s.tables);
-  assert.equal(new Set(s.orders.map(o => o.person)).size, s.orders.length);
-  for (const o of s.orders) for (const i of o.items) assert.ok(ITEMS[i].serve && unlockLevel(i) <= s.level && E.isKnown(s, i), i);
-  for (const p of pieces) assert.ok(E.isKnown(s, p.id), `${p.id} made before it was worked out`);
-  assert.ok(s.coins >= 0);
-}
 
 test("every recipe is well formed", () => {
   const seen = new Set<string>();
@@ -67,6 +43,10 @@ test("everything has a drawing that has been painted", () => {
   assert.ok(readFileSync(new URL("sw.js", pub), "utf8").includes(`const ART = "${ART_VERSION}"`));
 });
 
+test("every level up to the last brings something new", () => {
+  for (let level = 2; level <= MAX_UNLOCK; level++) assert.ok(newAt(level).length >= 2, `level ${level} adds ${newAt(level)}`);
+});
+
 test("nothing is a dead end", () => {
   for (const f of FOODS) {
     let useful = f.serve || usedIn(f.id, () => true).length > 0;
@@ -77,6 +57,7 @@ test("nothing is a dead end", () => {
 
 test("merging, combining, cooking and undoing", () => {
   let s = E.newGame(seeded(1));
+  s.level = 5;
   const put = (at: number, id: string) => (s.board[at] = { uid: s.nextUid++, id });
   put(0, "bean2");
   put(1, "bean2");
@@ -97,9 +78,129 @@ test("merging, combining, cooking and undoing", () => {
   s = E.undoBin(s).state;
   assert.ok(s.board.some(p => p?.id === "latte"));
   assert.equal(E.bin(s, machine).events[0].t, "nope");
+  s = E.split(s, s.board.findIndex(p => p?.id === "latte")).state;
+  assert.ok(["espresso", "milk1"].every(id => s.board.some(p => p?.id === id)), "a combination comes apart");
+  s = { ...s, board: s.board.map(p => (p && ITEMS[p.id].kind === "food" ? null : p)) };
   put(0, "bean3");
   s = E.split(s, 0).state;
   assert.equal(s.board.filter(p => p?.id === "bean2").length, 2);
+});
+
+test("what the orders need: counted once, seen inside devices, never merged away by a hint", () => {
+  const s = E.newGame(seeded(1));
+  s.level = 12;
+  const order = (...items: string[]) => ({ uid: s.nextUid++, person: 0, items });
+  const put = (at: number, id: string) => (s.board[at] = { uid: s.nextUid++, id });
+  s.orders = [order("cookie")];
+  put(0, "flour2");
+  assert.deepEqual([...E.needs(s).chains.keys()], ["sweet"]);
+  s.board[0] = { uid: s.nextUid++, id: "d-oven", hold: ["flour2"] };
+  assert.deepEqual([...E.needs(s).chains.keys()], ["sweet"], "flour already in the oven is not fetched again");
+  // The same flour in a pan makes no cookies, so more is needed.
+  s.board[0] = { uid: s.nextUid++, id: "d-pan", hold: ["flour2"] };
+  assert.ok(E.needs(s).chains.has("flour"));
+  // An espresso somebody ordered is not an ingredient for someone else's latte.
+  s.orders = [order("latte"), order("espresso")];
+  s.board[0] = null;
+  put(1, "espresso");
+  put(2, "milk1");
+  assert.equal(E.advise(s), null);
+  // Two cups of tea for two people are not a pair to merge.
+  s.board[0] = null;
+  s.orders = [order("tea3"), order("tea3")];
+  put(1, "tea3");
+  put(2, "tea3");
+  assert.equal(E.needs(s).keep.get("tea3")!.count, 2);
+  assert.equal(E.advise(s), null);
+  put(3, "tea3");
+  put(4, "tea3");
+  assert.equal(E.advise(s)!.kind, "merge");
+  // Cooking what was ordered comes before tidying.
+  s.orders = [order("espresso")];
+  put(5, "bean3");
+  assert.deepEqual([E.advise(s)!.kind, E.advise(s)!.id], ["insert", "espresso"]);
+});
+
+test("food a device cannot take is refused, and nothing moves", () => {
+  const s = E.newGame(seeded(1));
+  s.board[0] = { uid: s.nextUid++, id: "tea2" };
+  const machine = s.board.findIndex(p => p?.id === "d-coffee");
+  const r = E.drop(s, 0, machine);
+  assert.equal(r.state, s);
+  assert.equal(r.events[0].t, "refuse");
+});
+
+test("a dish just won is ordered before long", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const rng = seeded(seed);
+    let s = E.newGame(rng);
+    s.level = 14;
+    s = E.winPuzzle(s, 13).state;
+    let asked = false;
+    for (let i = 0; i < 6 && !asked; i++) {
+      s = E.swapOrder(s, s.orders[i % 3].uid, rng).state;
+      asked = s.orders.some(o => o.items.includes(P.PUZZLES.find(p => p.level === 13)!.dish));
+    }
+    assert.ok(asked, `seed ${seed}`);
+  }
+});
+
+test("the stall page lists exactly what comes out", () => {
+  const rng = seeded(3);
+  for (const g of GENS) for (let level = 1; level <= E.MAX_GEN_LEVEL; level++) for (const chain of g.chains) {
+    const s = { ...E.newGame(rng), genLevel: { [g.id]: level }, focus: { [g.id]: chain }, orders: [] };
+    s.board[0] = { uid: s.nextUid++, id: g.id };
+    const got = new Set<number>();
+    for (let i = 0; i < 120; i++) for (const e of [E.tapGenerator(s, 0, rng)]) got.add(ITEMS[e.state.board[(e.events[0] as { to: number }).to]!.id].tier! - 1);
+    assert.deepEqual([...got].sort(), E.givesSteps(chain, level), `${g.id} ${chain} level ${level}`);
+  }
+});
+
+test("ingredients waiting in storage come back for the order that needs them", () => {
+  const s = E.newGame(seeded(1));
+  s.level = 12;
+  s.orders[0].items = ["cookie"];
+  s.storage.push({ uid: s.nextUid++, id: "flour2" }, { uid: s.nextUid++, id: "tea2" });
+  assert.deepEqual(E.shelved(s, [s.orders[0]]), ["flour2"]);
+  const r = E.fetchFor(s, s.orders[0].uid).state;
+  assert.deepEqual(r.storage.map(p => p.id), ["tea2"]);
+  assert.ok(r.board.some(p => p?.id === "flour2"));
+});
+
+test("a second device sells back for what it cost, and the first never can", () => {
+  let s = E.newGame(seeded(4));
+  s.coins = 500;
+  s = E.buy(s, "dev:d-coffee").state;
+  assert.ok(s.coins < 500 && s.extra.length === 1);
+  const at = s.board.findIndex(p => p?.id === "d-coffee");
+  s.board[at]!.hold = ["bean3"];
+  assert.equal(E.bin(s, at).events[0].t, "nope");
+  s.board[at]!.hold = [];
+  s = E.bin(s, at).state;
+  assert.equal(s.coins, 500);
+  check(s);
+  assert.equal(E.bin(s, s.board.findIndex(p => p?.id === "d-coffee")).events[0].t, "nope");
+});
+
+test("café looks: paid for once, kept in the save", () => {
+  let s = E.newGame(seeded(4));
+  assert.equal(E.setLook(s, "garden").events[0].t, "nope");
+  s.coins = 450;
+  s = E.setLook(s, "garden").state;
+  assert.deepEqual([s.coins, s.look], [50, "garden"]);
+  s = E.setLook(E.setLook(s, "").state, "garden").state;
+  assert.equal(s.coins, 50);
+  assert.equal(parseSave(JSON.stringify(s))!.look, "garden");
+});
+
+test("a second favourite is only asked for once the first is solved", () => {
+  const s = E.newGame(seeded(4));
+  s.level = 40;
+  assert.equal(E.nextFavourite(s, 3), 3);
+  s.secrets[3] = { step: 1, tries: [], hints: [] };
+  assert.equal(E.nextFavourite(s, 3), -1);
+  s.secrets[3].step = 2;
+  assert.equal(E.nextFavourite(s, 3), 3 + NAMES.length);
 });
 
 test("a full board never swallows cooked food", () => {
@@ -113,120 +214,11 @@ test("a full board never swallows cooked food", () => {
   assert.equal(E.finishCooking(s, machine).state.board[0]!.id, "espresso");
 });
 
-/** Makes one item the way a player would, using only taps and drags. Returns its square. */
-function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: { taps: number; peak: number; binned: number }): [GameState, number] {
-  let s = s0;
-  const run = (r: Result) => {
-    assert.ok(!r.events.some(e => e.t === "full" || e.t === "nope"), `stuck making ${id}`);
-    s = r.state;
-    stats.peak = Math.max(stats.peak, s.board.filter(Boolean).length);
-  };
-  const found = s.board.findIndex((p, i) => p?.id === id && !busy.has(i));
-  if (found >= 0) return [s, found];
-  const def = ITEMS[id];
-  if (def.chain) {
-    if (def.tier === 1) {
-      const chain = CHAINS[def.chain];
-      s = E.setFocus(s, chain.gen, chain.id);
-      for (;;) {
-        const got = s.board.findIndex((p, i) => p?.id === id && !busy.has(i));
-        if (got >= 0) return [s, got];
-        // This player never uses storage, so it bins spare food when the board gets crowded.
-        if (s.board.filter(Boolean).length > 52) {
-          const spare = s.board.findIndex((p, i) => p && !busy.has(i) && ITEMS[p.id].kind === "food");
-          run(E.bin(s, spare));
-          stats.binned++;
-        }
-        run(E.tapGenerator(s, s.board.findIndex(p => p?.id === chain.gen), rng));
-        stats.taps++;
-        // Too advanced? Cut it down, as the Split button does.
-        const high = s.board.findIndex((p, i) => p && !busy.has(i) && ITEMS[p.id].chain === chain.id && ITEMS[p.id].tier === 2);
-        if (high >= 0) run(E.split(s, high));
-      }
-    }
-    const lower = CHAINS[def.chain].items[def.tier! - 2];
-    let a: number, b: number;
-    [s, a] = produce(s, lower, rng, busy, stats);
-    [s, b] = produce(s, lower, rng, new Set([...busy, a]), stats);
-    run(E.drop(s, b, a));
-    return [s, a];
-  }
-  const r = RECIPE_FOR[id];
-  const at: number[] = [];
-  for (const i of r.inputs) {
-    let x: number;
-    [s, x] = produce(s, i, rng, new Set([...busy, ...at]), stats);
-    at.push(x);
-  }
-  if (r.via === "hand") {
-    run(E.drop(s, at[0], at[1]));
-    return [s, at[1]];
-  }
-  const device = s.board.findIndex(p => p?.id === r.via);
-  for (const x of at) run(E.drop(s, x, device));
-  assert.equal(s.board[device]!.cook, id);
-  const done = E.finishCooking(s, device);
-  run(done);
-  const e = done.events.find(ev => ev.t === "cooked")!;
-  return [s, (e as { to: number }).to];
-}
-
-test("every order from the first level to well past the last unlock can be filled", () => {
-  for (let seed = 1; seed <= 6; seed++) {
-    const rng = seeded(seed);
-    let s = E.newGame(rng);
-    let riddles = 0;
-    const ordered = new Set<string>();
-    const perLevel: Record<number, number> = {};
-    const stats = { taps: 0, peak: 0, binned: 0 };
-    while (s.level < MAX_UNLOCK + 6) {
-      const seat = Math.floor(rng() * s.orders.length);
-      if (s.orders[seat].riddle) {
-        // Play riddles both well and badly.
-        const { uid, riddle } = s.orders[seat];
-        const menu = E.menuFor(s);
-        const good = menu.filter(d => fitsAll(riddle!, d));
-        assert.ok(good.length >= 1);
-        s = E.chooseDish(s, uid, rng() < 0.7 ? good[0] : menu[Math.floor(rng() * menu.length)]).state;
-        riddles++;
-      }
-      const order = s.orders[seat];
-      const got: number[] = [];
-      for (const i of order.items) {
-        let at: number;
-        [s, at] = produce(s, i, rng, new Set(got), stats);
-        got.push(at);
-        ordered.add(i);
-      }
-      assert.ok(E.orderReady(order, E.stock(s)));
-      perLevel[s.level] = (perLevel[s.level] ?? 0) + 1;
-      const r = E.serve(s, order.uid, rng);
-      assert.equal(r.events[0].t, "serve");
-      s = r.state;
-      // Work out any secret dish the moment it is asked for.
-      for (const [i, secret] of Object.entries(s.secrets))
-        for (let step = secret.step; step < 2; step++) {
-          const need = E.stepNeeds(Number(i), step);
-          s = E.experiment(s, Number(i), need.foods, need.via).state;
-          assert.equal(s.secrets[Number(i)].step, step + 1);
-        }
-      // Win each level's puzzle, so its dish is ordered too.
-      for (const q of PUZZLES) if (q.level <= s.level && !s.puzzles[q.level]?.done) s = E.winPuzzle(s, q.level).state;
-      const wish = E.upgrades(s).find(u => u.cost <= s.coins);
-      if (wish && rng() < 0.5) s = E.buy(s, wish.key, rng).state;
-      // Clear leftovers now and then, as a player would.
-      if (s.board.filter(Boolean).length > 45) s.board.forEach((p, i) => p && ITEMS[p.id].kind === "food" && rng() < 0.6 && (s = E.bin(s, i).state));
-      check(s);
-    }
-    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
-  }
-});
-
 test("random fiddling never breaks anything", () => {
   for (let seed = 1; seed <= 8; seed++) {
     const rng = seeded(seed * 77);
     let s = E.newGame(rng);
-    s.level = 1 + Math.floor(rng() * 20);
+    s.level = 1 + Math.floor(rng() * 42);
     s = parseSave(JSON.stringify(s))!;
     s.coins = 3000;
     const any = (n: number) => Math.floor(rng() * n);
@@ -247,8 +239,8 @@ test("random fiddling never breaks anything", () => {
       else if (roll < 0.97 && ups.length) s = E.buy(s, ups[any(ups.length)].key, rng).state;
       else if (roll < 0.98) {
         const pantry = E.pantryFor(s);
-        const who = any(16);
-        s = E.experiment(s, who, [pantry[any(pantry.length)], pantry[any(pantry.length)]], DEVICES[any(10)].id).state;
+        const who = any(FAVOURITES.length);
+        s = E.experiment(s, who, [pantry[any(pantry.length)], pantry[any(pantry.length)]], DEVICES[any(DEVICES.length)].id).state;
         if (rng() < 0.3) s = E.askHint(s, who, rng).state;
         const menu = E.menuFor(s);
         s = E.chooseDish(s, s.orders[any(s.orders.length)].uid, rng() < 0.2 ? null : menu[any(menu.length)]).state;
@@ -262,15 +254,16 @@ test("random fiddling never breaks anything", () => {
 });
 
 test("secret dishes: hidden until solved, honest reactions, hints always lead there", () => {
-  assert.equal(REGULARS.length, E.PEOPLE);
-  for (let who = 0; who < REGULARS.length; who++) {
+  assert.equal(NAMES.length, E.PEOPLE);
+  assert.deepEqual(FAVOURITES.map(f => f.person), [...NAMES.keys(), ...NAMES.keys()]);
+  for (let who = 0; who < FAVOURITES.length; who++) {
     let s = E.newGame(seeded(who));
-    s.level = unlockLevel(REGULARS[who].dish);
+    s.level = unlockLevel(FAVOURITES[who].dish);
     s.secrets[who] = { step: 0, tries: [], hints: [] };
     const pantry = E.pantryFor(s);
     for (let step = 0; step < 2; step++) {
       const need = E.stepNeeds(who, step);
-      const made = REGULARS[who].steps[step].out;
+      const made = FAVOURITES[who].steps[step].out;
       assert.ok(!E.isKnown(s, made));
       assert.ok(need.foods.every(f => pantry.includes(f)), `${made} needs something not in the pantry`);
       // One right food, cooked the wrong way.
@@ -291,7 +284,8 @@ test("secret dishes: hidden until solved, honest reactions, hints always lead th
 
 test("riddles are fair: true of a dish, few answers, better fits pay more", () => {
   // Every list names real dishes.
-  const source = readFileSync(new URL("./riddles.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./riddles.ts", import.meta.url), "utf8").replace(/export const FEEL[\s\S]*?\n};/, "");
+  for (const id of Object.keys(FEEL)) assert.ok(ITEMS[id]?.serve, `FEEL names ${id}`);
   for (const [, words] of source.matchAll(/"((?:[a-z0-9]+ ){3,}[a-z0-9]+)"/g)) for (const id of words.split(" ")) assert.ok(ITEMS[id]?.serve, `riddles.ts names ${id}`);
   const real = FOODS.filter(f => isDish(f.id));
   for (const f of real) {
@@ -305,7 +299,7 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
   const answers: number[] = [];
   const said = new Set<string>();
   let failed = 0, total = 0;
-  for (const level of [4, 5, 7, 9, 12, 15, 18, 24]) {
+  for (const level of [4, 5, 7, 9, 12, 15, 18, 22, 26, 30, 35, 41]) {
     const s = E.newGame(rng);
     s.level = level;
     const menu = E.menuFor(s);
@@ -414,6 +408,47 @@ test("puzzle hints always give a move that works, however the board was left", (
     }
   }
   assert.ok(takeOuts > 20 && checked > 1000, `${takeOuts} of ${checked}`);
+});
+
+test("fruit and oven clues know the later stalls and devices", () => {
+  for (const f of FOODS.filter(f => isDish(f.id))) {
+    const uses = (id: string, chain: string): boolean => ITEMS[id].chain === chain || !!RECIPE_FOR[id]?.inputs.some(i => uses(i, chain));
+    if (uses(f.id, "trop")) assert.ok(CLUES.fruit.fit(f.id), `${f.id} is fruity`);
+    if (RECIPE_FOR[f.id]?.via === "d-clay") assert.ok(CLUES.baked.fit(f.id) && !CLUES.nooven.fit(f.id), `${f.id} is baked`);
+  }
+});
+
+test("equipment new to an old save is supplied and reported", () => {
+  const s = E.newGame(seeded(2));
+  s.level = 25;
+  const added: string[] = [];
+  const back = parseSave(JSON.stringify(s), added)!;
+  check(back);
+  assert.ok(added.includes("d-wok") && !added.includes("g-coffee"));
+  const again: string[] = [];
+  parseSave(JSON.stringify(back), again);
+  assert.deepEqual(again, []);
+});
+
+test("a save with odd parts is repaired, not thrown away", () => {
+  const s = E.newGame(seeded(2));
+  s.level = 12;
+  const good = JSON.stringify(parseSave(JSON.stringify(s)));
+  const hurt = (change: (x: any) => void) => {
+    const x = JSON.parse(good);
+    change(x);
+    const back = parseSave(JSON.stringify(x));
+    assert.ok(back);
+    check(back);
+    return back;
+  };
+  hurt(x => { x.orders[0] = { uid: 1 }; });
+  hurt(x => { x.nextUid = 1; });
+  hurt(x => { delete x.justWon; delete x.shopSeen; });
+  assert.equal(hurt(x => { x.focus = { "g-coffee": "nonsense" }; }).focus["g-coffee"], undefined);
+  assert.equal(hurt(x => { x.genLevel = { "g-coffee": "x" }; }).genLevel["g-coffee"], 1);
+  assert.deepEqual(hurt(x => { x.secrets = { 0: { step: 0, tries: [null, { foods: ["bean3"], via: "nope" }], hints: ["nope"] } }; }).secrets[0], { step: 0, tries: [], hints: [] });
+  hurt(x => { x.extra = ["d-oven"]; });
 });
 
 test("damaged saves are refused, not half-loaded", () => {

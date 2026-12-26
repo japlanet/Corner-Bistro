@@ -15,7 +15,7 @@
  */
 const PREFIX = "corner-bistro-";
 /** Stamped by tools/render-art.mjs, so new pictures bring a new cache. */
-const ART = "28cb7e7475";
+const ART = "0175a3dd63";
 const CACHE = PREFIX + "v2-" + ART;
 /** Go by address alone: a server's Vary header must not hide a saved file. */
 const SAME = { ignoreVary: true };
@@ -34,6 +34,7 @@ function sameOriginUrls(text, base, pattern) {
   }
   return urls;
 }
+const VITAL = /\.(?:js|css)$/;
 const HTML_REFS = /(?:src|href)="([^"]+)"/g;
 const CSS_REFS = /url\(\s*['"]?([^'")]+)['"]?\s*\)/g;
 
@@ -43,7 +44,6 @@ async function precache() {
   const page = await fetch(shell, { cache: "no-cache" });
   if (!page.ok) throw new Error(`Could not fetch the game page: ${page.status}`);
   const html = await page.clone().text();
-  await cache.put(shell, page);
 
   const urls = sameOriginUrls(html, shell, HTML_REFS);
   for (const name of EXTRAS) urls.add(new URL(name, shell).href);
@@ -59,8 +59,10 @@ async function precache() {
     const names = await (await fetch(new URL("art/list.json", shell), { cache: "no-cache" })).json();
     for (const name of names) urls.add(new URL(`art/${name}.webp?v=${ART}`, shell).href);
   } catch {}
-  // Each file on its own, so one miss does not stop the rest.
-  await Promise.all([...urls].map(u => cache.add(u).catch(() => undefined)));
+  // The game cannot start without its scripts and styles: if one is missing, give up and try again next visit.
+  // Pictures and fonts go one by one, so a miss does not stop the rest. The page goes in last, once all it needs is there.
+  await Promise.all([...urls].map(u => cache.add(u).catch(e => { if (VITAL.test(u)) throw e; })));
+  await cache.put(shell, page);
 }
 
 self.addEventListener("install", event => {
@@ -85,19 +87,21 @@ async function pruneStale(cache, html, shell) {
   }
 }
 
+/** Save a new page, but only once every script and style it names is saved too: half an update would not open offline. */
+async function keep(cache, fresh, shell) {
+  const html = await fresh.clone().text();
+  const vital = [...sameOriginUrls(html, shell, HTML_REFS)].filter(u => VITAL.test(u));
+  await Promise.all(vital.map(async u => (await cache.match(u, SAME)) || cache.add(u)));
+  await cache.put(shell, fresh);
+  await pruneStale(cache, html, shell);
+}
+
 async function page(event) {
   const cache = await caches.open(CACHE);
   const shell = new URL(SCOPE, self.location.origin).href;
-  const network = fetch(shell, { cache: "no-cache" }).then(async fresh => {
-    if (fresh.ok) {
-      const html = await fresh.clone().text();
-      await cache.put(shell, fresh.clone());
-      pruneStale(cache, html, shell).catch(() => undefined);
-    }
-    return fresh;
-  });
+  const network = fetch(shell, { cache: "no-cache" });
   // Even if the saved copy is shown first, let the download finish so the next launch is up to date.
-  event.waitUntil(network.catch(() => undefined));
+  event.waitUntil(network.then(fresh => fresh.ok && keep(cache, fresh.clone(), shell)).catch(() => undefined));
 
   const timeout = new Promise(resolve => setTimeout(resolve, NETWORK_WAIT_MS, null));
   const first = await Promise.race([network, timeout]).catch(() => null);
