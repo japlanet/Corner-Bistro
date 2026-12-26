@@ -55,7 +55,7 @@ function Ladder({ id, have, onItem }: { id: string; have: Record<string, number>
   );
 }
 
-function HowTo({ id, have, onItem }: { id: string; have: Record<string, number>; onItem: (id: string) => void }) {
+export function HowTo({ id, have, onItem }: { id: string; have: Record<string, number>; onItem: (id: string) => void }) {
   const steps = stepsFor(id);
   if (!steps.length) return <Ladder id={id} have={have} onItem={onItem} />;
   return (
@@ -217,6 +217,7 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
         <li>Tap a cooking device to finish at once.</li>
         <li>Tap a customer to see the steps, or to serve them when their card turns green. Food in storage counts.</li>
         <li>People you serve often ask for a dish of their own. Work out its recipe in the recipe book, under Regulars.</li>
+        <li>A customer with a question mark describes a craving. Choose the dish that fits best; there can be several right answers.</li>
       </ul>
       <p className="note centre">{props.state.served} {props.state.served === 1 ? "customer" : "customers"} served</p>
       <button className="wide" onClick={async () => { setMessage("Checking…"); setMessage(UPDATE[await checkForUpdate()]); }}>Check for update</button>

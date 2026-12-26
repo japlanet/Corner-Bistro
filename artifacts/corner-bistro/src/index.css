@@ -282,3 +282,28 @@ i.put { background: #ead7b7; box-shadow: inset 0 0 0 2px #cdb08066; }
 .card .portrait { display: block; width: 92px; margin: 4px auto -14px; }
 .card .portrait .art { width: 92px; margin: 0; }
 @media (max-height: 700px) { .hero .art { width: 62px; } .put { width: 48px; height: 48px; } .ways button { height: 42px; } .ways .art { width: 34px; } .says { font-size: 13.5px; } .bench .hero { min-height: 96px; margin-bottom: 5px; } .panel h2 { padding: 7px 12px 6px 14px; } }
+
+/* -- riddle orders -- */
+.dishes.riddle { background: linear-gradient(#fff8dc, #ffe39a); box-shadow: inset 0 0 0 2px #fff, inset 0 -3px 0 2px #e6b84a, 0 3px 6px #3a1c1077; }
+.ready .dishes.riddle { background: linear-gradient(#f0fbdf, #c4eaa4); box-shadow: inset 0 0 0 2px #7cc25a, inset 0 -3px 0 2px #5fa544, 0 3px 6px #3a1c1077; }
+.ask { display: grid; justify-items: center; line-height: 1; }
+.ask b { font: 700 32px/1 "Fredoka"; color: #b06a10; }
+.ask small { font: 600 12.5px "Fredoka"; color: #7a4a2a; margin-top: 1px; }
+.q { position: absolute; left: 5px; top: 4px; width: 19px; height: 19px; border-radius: 50%; background: #b06a10; color: #fff; font: 700 13px/19px "Fredoka"; text-align: center; }
+.craving { list-style: none; padding: 10px 14px; background: var(--cream); border-radius: 14px; font: 600 16.5px/1.3 "Fredoka"; box-shadow: inset 0 0 0 2px #ecd2a4; }
+.craving li + li { margin-top: 5px; }
+.craving li::before { content: "“"; color: #b06a10; } .craving li::after { content: "”"; color: #b06a10; }
+.choice { display: flex; align-items: center; gap: 10px; height: 62px; margin-top: 6px; font: 600 17px "Fredoka"; }
+.choice .art { width: 58px; } .choice b { flex: 1; font-weight: 600; }
+.bench .craving + .note { min-height: 62px; margin: 6px 0 0; display: grid; place-items: center; }
+.panel .shelf + .grid { margin-top: 10px; }
+.card h3 { font-size: 19px; color: var(--ink); margin: 2px 0 8px; }
+.served { display: flex; justify-content: center; align-items: flex-end; } .served .art, .unlock.served .art { width: 104px; margin: 6px 0 0; }
+.verdict { list-style: none; padding: 0; text-align: left; font-size: 15px; line-height: 1.3; }
+.verdict li { display: flex; align-items: center; gap: 9px; padding: 4px 0; }
+.verdict i { flex: none; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 14px/22px "Nunito"; text-align: center; }
+.verdict .yes i { background: var(--green); } .verdict .yes i::before { content: "✓"; }
+.verdict .no i { background: #b8583f; } .verdict .no i::before { content: "✕"; }
+.better { display: flex; justify-content: center; gap: 7px; }
+.shade.centre > .card { max-height: 100%; overflow-y: auto; }
+@media (max-height: 700px) { .ask b { font-size: 24px; } .craving { padding: 7px 12px; font-size: 15px; } .served .art, .unlock.served .art { width: 78px; } }

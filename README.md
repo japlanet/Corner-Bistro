@@ -24,6 +24,14 @@ out both steps by experiment in the test kitchen: tries are free, the regular sa
 are free too. Once solved, the dish joins the menu. The recipes are at the bottom of the dish list in `content.ts`
 (spoilers).
 
+## Riddle orders
+
+From level 4 a customer sometimes describes a craving in three clues instead of naming a dish. The player picks
+from the whole menu, makes it, and is paid by how many clues it fits. `src/game/riddles.ts` holds the clues:
+contents and cooking methods are read from the recipes; taste, warmth and texture are lists, where a dish that
+could go either way always counts as fitting. When adding a dish, add it to the lists for `warm`/`cold` and
+`sweet`/`savoury`; the tests fail if it is missing.
+
 ## Layout
 
 Same pnpm workspace shape as the other games. The game lives in `artifacts/corner-bistro`.

@@ -6,6 +6,7 @@ import type { GameState, Result, Rng } from "./engine.ts";
 import { parseSave } from "./save.ts";
 import { readFileSync } from "node:fs";
 import { ART_IDS } from "../art/art.ts";
+import { CLUES, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
 
@@ -172,11 +173,21 @@ test("every order from the first level to well past the last unlock can be fille
   for (let seed = 1; seed <= 6; seed++) {
     const rng = seeded(seed);
     let s = E.newGame(rng);
+    let riddles = 0;
     const ordered = new Set<string>();
     const perLevel: Record<number, number> = {};
     const stats = { taps: 0, peak: 0, binned: 0 };
     while (s.level < MAX_UNLOCK + 6) {
       const seat = Math.floor(rng() * s.orders.length);
+      if (s.orders[seat].riddle) {
+        // Play riddles both well and badly.
+        const { uid, riddle } = s.orders[seat];
+        const menu = E.menuFor(s);
+        const good = menu.filter(d => fitsAll(riddle!, d));
+        assert.ok(good.length >= 1);
+        s = E.chooseDish(s, uid, rng() < 0.7 ? good[0] : menu[Math.floor(rng() * menu.length)]).state;
+        riddles++;
+      }
       const order = s.orders[seat];
       const got: number[] = [];
       for (const i of order.items) {
@@ -203,7 +214,7 @@ test("every order from the first level to well past the last unlock can be fille
       if (s.board.filter(Boolean).length > 45) s.board.forEach((p, i) => p && ITEMS[p.id].kind === "food" && rng() < 0.6 && (s = E.bin(s, i).state));
       check(s);
     }
-    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, dishes ordered ${ordered.size}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
+    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
   }
 });
 
@@ -235,6 +246,8 @@ test("random fiddling never breaks anything", () => {
         const who = any(16);
         s = E.experiment(s, who, [pantry[any(pantry.length)], pantry[any(pantry.length)]], DEVICES[any(10)].id).state;
         if (rng() < 0.3) s = E.askHint(s, who, rng).state;
+        const menu = E.menuFor(s);
+        s = E.chooseDish(s, s.orders[any(s.orders.length)].uid, rng() < 0.2 ? null : menu[any(menu.length)]).state;
       } else for (const o of s.orders) if (E.orderReady(o, E.stock(s))) { s = E.serve(s, o.uid, rng).state; break; }
       check(s);
     }
@@ -270,6 +283,46 @@ test("secret dishes: hidden until solved, honest reactions, hints always lead th
   // A game saved before regulars existed still opens.
   const { visits, secrets, ...old } = E.newGame();
   assert.deepEqual(parseSave(JSON.stringify(old))!.secrets, {});
+});
+
+test("riddles are fair: true of a dish, few answers, better fits pay more", () => {
+  // Every list names real dishes.
+  const source = readFileSync(new URL("./riddles.ts", import.meta.url), "utf8");
+  for (const [, words] of source.matchAll(/"((?:[a-z0-9]+ ){3,}[a-z0-9]+)"/g)) for (const id of words.split(" ")) assert.ok(ITEMS[id]?.serve, `riddles.ts names ${id}`);
+  const real = FOODS.filter(f => isDish(f.id));
+  for (const f of real) {
+    for (const [a, b] of [["warm", "cold"], ["sweet", "savoury"], ["drink", "eat"]]) {
+      assert.ok(!(CLUES[a].fit(f.id) === true && CLUES[b].fit(f.id) === true), `${f.id} is both ${a} and ${b}`);
+      if (a !== "sweet" || CLUES.eat.fit(f.id) === true) assert.ok(fits(a, f.id) || fits(b, f.id), `${f.id} is neither ${a} nor ${b}`);
+    }
+  }
+  assert.ok(factsOf("cheeseburger").chains.has("egg") && !fits("nodairy", "cheeseburger") && fits("nodairy", "burger"));
+  const rng = seeded(5);
+  const answers: number[] = [];
+  const said = new Set<string>();
+  let failed = 0, total = 0;
+  for (const level of [4, 5, 7, 9, 12, 15, 18, 24]) {
+    const s = E.newGame(rng);
+    s.level = level;
+    const menu = E.menuFor(s);
+    for (const dish of menu) for (let i = 0; i < 5; i++) {
+      total++;
+      const clues = writeRiddle(dish, menu, rng);
+      if (!clues) { failed++; continue; }
+      const good = menu.filter(d => fitsAll(clues, d));
+      assert.equal(clues.length, 3);
+      assert.ok(good.includes(dish) && good.length <= MOST_ANSWERS);
+      clues.forEach(c => said.add(c));
+      answers.push(good.length);
+      const plain = (d: string) => E.orderReward({ uid: 0, person: 0, items: [d] }).coins;
+      assert.ok(E.riddleReward(clues, dish).coins > plain(dish));
+      const worse = menu.find(d => clues.every(c => !fits(c, d)));
+      if (worse) assert.ok(E.riddleReward(clues, worse).coins < plain(worse));
+    }
+  }
+  assert.deepEqual(Object.keys(CLUES).filter(c => !said.has(c)), [], "clues never used");
+  console.log(`riddles: ${total - failed} written, ${failed} passed over, answers per riddle ${(answers.reduce((a, b) => a + b) / answers.length).toFixed(1)}`);
+  assert.ok(failed / total < 0.25);
 });
 
 test("damaged saves are refused, not half-loaded", () => {

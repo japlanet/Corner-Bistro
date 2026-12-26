@@ -8,6 +8,7 @@ import { Tray } from "./components/Tray";
 import { Book, ItemSheet, LevelUp, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
 import type { BookTab } from "./components/Sheets";
 import { RegularCard, TestKitchen } from "./components/Regulars";
+import { RiddleCard, RiddleSheet } from "./components/Riddles";
 import { ITEMS, REGULARS } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
@@ -18,7 +19,7 @@ export type Sheet =
   | { name: "book"; tab: BookTab }
   | { name: "kitchen"; person: number; back?: Sheet }
   | { name: "item"; id: string; back?: Sheet }
-  | { name: "order"; uid: number };
+  | { name: "order"; uid: number; pick?: string };
 
 export interface Fx {
   key: number;
@@ -66,6 +67,7 @@ export default function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(null);
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
+  const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
   const [toast, setToast] = useState<Toast | null>(null);
   const [hint, setHint] = useState<number[] | null>(null);
@@ -152,8 +154,13 @@ export default function App() {
             break;
           case "serve":
             audio.playServe();
-            say(`+${ev.coins}`, "coin");
+            if (!result.events.some(x => x.t === "riddle")) say(`+${ev.coins}`, "coin");
             break;
+          case "riddle": {
+            const served = result.events.find(x => x.t === "serve");
+            setVerdict({ ev, uid: served?.t === "serve" ? served.order : 0 });
+            break;
+          }
           case "buy":
             audio.playCombine();
             break;
@@ -348,7 +355,35 @@ export default function App() {
       )}
       {sheet?.name === "storage" && <Storage state={state} onClose={close} onTake={i => act(E.unstore(live.current, i))} />}
       {sheet?.name === "item" && <ItemSheet id={sheet.id} state={state} have={have} onClose={close} onItem={openItem} />}
-      {order && (
+      {order?.riddle && (
+        <RiddleSheet
+          key={order.uid}
+          order={order}
+          state={state}
+          have={have}
+          onClose={close}
+          onItem={openItem}
+          pick={sheet?.name === "order" ? sheet.pick : undefined}
+          onPick={pick => {
+            audio.playTick();
+            setSheet({ name: "order", uid: order.uid, pick });
+          }}
+          onChoose={dish => {
+            act(E.chooseDish(live.current, order.uid, dish));
+            if (dish) setSheet(null);
+          }}
+          onServe={dish => {
+            act(E.chooseDish(live.current, order.uid, dish));
+            setSheet(null);
+            act(E.serve(live.current, order.uid));
+          }}
+          onSwap={() => {
+            act(E.swapOrder(live.current, order.uid));
+            setSheet(null);
+          }}
+        />
+      )}
+      {order && !order.riddle && (
         <OrderSheet
           order={order}
           have={have}
@@ -384,7 +419,8 @@ export default function App() {
           onClose={close}
         />
       )}
-      {news && !level && (
+      {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} onClose={() => setVerdict(null)} />}
+      {news && !level && !verdict && (
         <RegularCard
           event={news}
           onClose={() => {
@@ -398,7 +434,7 @@ export default function App() {
           }}
         />
       )}
-      {level && <LevelUp event={level} onClose={() => setLevel(null)} />}
+      {level && !verdict && <LevelUp event={level} onClose={() => setLevel(null)} />}
     </div>
   );
 }

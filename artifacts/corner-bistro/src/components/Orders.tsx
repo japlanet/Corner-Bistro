@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ITEMS } from "../game/content";
+import { ITEMS, REGULARS } from "../game/content";
 import { orderReady, orderReward } from "../game/engine";
 import type { Order } from "../game/engine";
 import { Art, Face } from "./Art";
@@ -38,13 +38,14 @@ export function Orders({ orders, have, onServe, onOpen }: Props) {
             data-uid={o.uid}
             className={"order" + (ready ? " ready" : "")}
             onClick={() => (ready ? onServe(o.uid) : onOpen(o.uid))}
-            aria-label={`${ready ? "Serve" : "Order for"} ${o.items.map(i => ITEMS[i].name).join(" and ")}`}
+            aria-label={o.riddle && !o.items.length ? `${REGULARS[o.person].name} has a craving. Choose a dish.` : `${ready ? "Serve" : "Order for"} ${o.items.map(i => ITEMS[i].name).join(" and ")}`}
           >
             <span className="who">
               <span className="face"><Face n={o.person} /></span>
-              {ready ? <span className="serve">Serve</span> : <span className="pay"><Art id="coin" />{orderReward(o).coins}</span>}
+              {ready ? <span className="serve">Serve</span> : <span className="pay"><Art id="coin" />{o.riddle ? "?" : orderReward(o).coins}</span>}
             </span>
-            <span className={"dishes n" + o.items.length}>
+            <span className={"dishes n" + o.items.length + (o.riddle ? " riddle" : "")}>
+              {o.riddle && (o.items.length ? <i className="q">?</i> : <span className="ask"><b>?</b><small>What fits?</small></span>)}
               {o.items.map(i => (
                 <span key={i} className={"dish" + (have[i] ? " got" : "")}><Art id={i} /></span>
               ))}

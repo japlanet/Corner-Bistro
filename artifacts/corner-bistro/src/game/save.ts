@@ -1,5 +1,6 @@
 import { DEVICES, GENS, ITEMS, REGULARS } from "./content.ts";
 import { CELLS, MAX_GEN_LEVEL, PEOPLE, fillOrders, finishCooking, isKnown, nearestEmpty } from "./engine.ts";
+import { CLUES } from "./riddles.ts";
 import type { GameState, Piece } from "./engine.ts";
 
 export const SAVE_KEY = "corner-bistro-save";
@@ -30,8 +31,9 @@ export function parseSave(raw: string | null): GameState | null {
     s.board = s.board.map(p => (known(p) ? tidy(p!) : null));
     s.storage = s.storage.filter(known).map(tidy);
     s.orders = s.orders
-      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve && isKnown(s, i)) }))
-      .filter(o => o.items.length);
+      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve && isKnown(s, i)), ...(o.riddle ? { riddle: o.riddle.filter(c => CLUES[c]) } : {}) }))
+      .filter(o => (o.riddle ? o.riddle.length : o.items.length));
+    s.riddleIn = isNum(s.riddleIn) ? s.riddleIn : 1;
     s.seen = s.seen.filter(i => ITEMS[i]);
     s.recent = (s.recent ?? []).filter(i => ITEMS[i]);
     s.extra = (s.extra ?? []).filter(i => ITEMS[i]);

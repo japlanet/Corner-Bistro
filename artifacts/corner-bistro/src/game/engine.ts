@@ -2,6 +2,7 @@
 // the events that happened, which the screen turns into sound and movement.
 // There is deliberately no clock in here: nothing recharges, spoils or expires.
 import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPE_FOR, REGULARS, deviceMatches, effort, handRecipe, nextInChain, related, unlockLevel } from "./content.ts";
+import { fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 
 export const COLS = 7;
 export const ROWS = 9;
@@ -27,7 +28,10 @@ export interface Piece {
 export interface Order {
   uid: number;
   person: number;
+  /** For a riddle: the one dish the player has settled on, or nothing yet. */
   items: string[];
+  /** A craving instead of a named dish: keys of CLUES in riddles.ts. */
+  riddle?: string[];
 }
 
 export interface GameState {
@@ -54,6 +58,8 @@ export interface GameState {
   visits: Record<number, number>;
   /** Regulars who have asked for their secret dish. */
   secrets: Record<number, Secret>;
+  /** New orders until the next riddle. */
+  riddleIn: number;
   nextUid: number;
 }
 
@@ -93,6 +99,7 @@ export type GameEvent =
   | { t: "level"; level: number; unlocked: string[]; coins: number }
   | { t: "buy" }
   | { t: "regular"; person: number }
+  | { t: "riddle"; person: number; dish: string; clues: string[]; fits: boolean[]; coins: number; better: string[] }
   | { t: "tried"; right: boolean }
   | { t: "solved"; person: number; step: number; done: boolean; coins: number };
 
@@ -170,7 +177,7 @@ export function stock(s: GameState): Record<string, number> {
 }
 
 export function orderReady(order: Order, have: Record<string, number>): boolean {
-  return order.items.every(i => (have[i] ?? 0) >= order.items.filter(x => x === i).length);
+  return order.items.length > 0 && order.items.every(i => (have[i] ?? 0) >= order.items.filter(x => x === i).length);
 }
 
 /** The ingredient chains that unfinished orders still depend on. */
@@ -211,6 +218,7 @@ export function newGame(rng: Rng = Math.random): GameState {
     binned: null,
     visits: {},
     secrets: {},
+    riddleIn: 1,
     nextUid: 1,
   };
   s.board[2 * COLS + 2] = make(s, "g-coffee");
@@ -233,6 +241,12 @@ function nextPerson(s: GameState, rng: Rng): number {
   return pick(free, i => (s.secrets[i] ? 1 : unlockLevel(REGULARS[i].dish) <= s.level + 1 ? 3 : 0.7), rng);
 }
 
+/** Riddles start once there are enough dishes to choose between. */
+export const RIDDLE_LEVEL = 4;
+
+/** Every dish the kitchen can turn out now. */
+export const menuFor = (s: GameState): string[] => FOODS.filter(f => isDish(f.id) && isKnown(s, f.id) && unlockLevel(f.id) <= s.level).map(f => f.id);
+
 function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): Order {
   const [min, max] = seatLimit(seat, s.level);
   const taken = new Set([...s.orders.flatMap(o => o.items), ...avoid]);
@@ -247,6 +261,14 @@ function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): 
   // Regulars often have the dish you worked out for them.
   const usual = REGULARS[person].dish;
   const first = isKnown(s, usual) && !taken.has(usual) && effort(usual) <= max && rng() < 0.4 ? usual : pick(pool, weight, rng).id;
+  // Now and then a craving instead of a name. Never the first table, which always has something simple.
+  if (s.level >= RIDDLE_LEVEL && seat > 0 && !s.orders.some(o => o.riddle) && --s.riddleIn <= 0) {
+    const ideas = pool.filter(f => isDish(f.id));
+    const about = isDish(first) ? first : ideas.length ? pick(ideas, weight, rng).id : "latte";
+    const riddle = writeRiddle(about, menuFor(s), rng);
+    s.riddleIn = riddle ? 4 + Math.floor(rng() * 3) : 1;
+    if (riddle) return { uid: s.nextUid++, person, items: [], riddle };
+  }
   const items = [first];
   const most = seat === 0 || s.level < 3 ? 1 : seat % 2 === 1 || s.level < 8 ? 2 : 3;
   while (items.length < most && rng() < 0.6) {
@@ -269,6 +291,22 @@ export function orderReward(order: Order): { coins: number; xp: number } {
   const total = order.items.reduce((n, i) => n + effort(i), 0);
   const special = order.items.reduce((n, i) => n + (ITEMS[i].secret ? effort(i) : 0), 0);
   return { coins: 5 + Math.round(total * 1.3 + special * 0.7) + (order.items.length - 1) * 3, xp: 4 + total };
+}
+
+/** What a riddle pays for this dish: half for a miss, one and a half times plus a tip when every clue fits. */
+export function riddleReward(clues: string[], dish: string): { coins: number; xp: number } {
+  const base = orderReward({ uid: 0, person: 0, items: [dish] });
+  const share = clues.filter(c => fits(c, dish)).length / clues.length;
+  return { coins: share === 1 ? Math.round(base.coins * 1.5) + 12 : Math.round(base.coins * (0.5 + share / 2)), xp: base.xp };
+}
+
+/** Settle on a dish for a riddle, or change your mind. */
+export function chooseDish(state: GameState, uid: number, dish: string | null): Result {
+  const seat = state.orders.findIndex(o => o.uid === uid && o.riddle);
+  if (seat < 0 || (dish && !menuFor(state).includes(dish))) return none(state, { t: "nope" });
+  const s = clone(state);
+  s.orders[seat].items = dish ? [dish] : [];
+  return none(s, { t: "move" });
 }
 
 /** Times someone is served before they ask for their secret dish. */
@@ -297,11 +335,17 @@ export function serve(state: GameState, uid: number, rng: Rng = Math.random): Re
     if (at >= 0) s.board[at] = null;
     else s.storage.splice(s.storage.findIndex(p => p.id === item), 1);
   }
-  const reward = orderReward(order);
+  const reward = order.riddle ? riddleReward(order.riddle, order.items[0]) : orderReward(order);
   s.coins += reward.coins;
   s.xp += reward.xp;
   s.served += 1;
   events.push({ t: "serve", ...reward, order: uid });
+  if (order.riddle) {
+    const clues = order.riddle;
+    const dish = order.items[0];
+    const better = fitsAll(clues, dish) ? [] : menuFor(s).filter(d => fitsAll(clues, d)).sort((a, b) => effort(a) - effort(b)).slice(0, 3);
+    events.push({ t: "riddle", person: order.person, dish, clues, fits: clues.map(c => fits(c, dish)), coins: reward.coins, better });
+  }
   while (s.xp >= xpForNext(s.level)) {
     s.xp -= xpForNext(s.level);
     s.level += 1;
