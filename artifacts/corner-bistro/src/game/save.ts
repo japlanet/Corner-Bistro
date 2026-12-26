@@ -1,0 +1,51 @@
+import { DEVICES, GENS, ITEMS } from "./content.ts";
+import { CELLS, MAX_GEN_LEVEL, PEOPLE, fillOrders, finishCooking, nearestEmpty } from "./engine.ts";
+import type { GameState, Piece } from "./engine.ts";
+
+export const SAVE_KEY = "corner-bistro-save";
+
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+
+/** Turn saved text back into a game, or null if it is unusable. Unknown items (from another version) are dropped. */
+export function parseSave(raw: string | null): GameState | null {
+  if (!raw) return null;
+  try {
+    let s = JSON.parse(raw) as GameState;
+    if (s?.v !== 1 || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
+    if (![s.coins, s.xp, s.level, s.served, s.nextUid, s.storageCap, s.tables].every(isNum) || s.level < 1) return null;
+    if (!Array.isArray(s.orders) || !Array.isArray(s.seen)) return null;
+    const known = (p: Piece | null) => !!p && !!ITEMS[p.id];
+    const tidy = (p: Piece): Piece => {
+      if (ITEMS[p.id].kind !== "device") return { uid: p.uid, id: p.id };
+      const out: Piece = { uid: p.uid, id: p.id, hold: (p.hold ?? []).filter(i => ITEMS[i]) };
+      if (p.cook && ITEMS[p.cook]) out.cook = p.cook;
+      return out;
+    };
+    s.board = s.board.map(p => (known(p) ? tidy(p!) : null));
+    s.storage = s.storage.filter(known).map(tidy);
+    s.orders = s.orders
+      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve) }))
+      .filter(o => o.items.length);
+    s.seen = s.seen.filter(i => ITEMS[i]);
+    s.recent = (s.recent ?? []).filter(i => ITEMS[i]);
+    s.extra = (s.extra ?? []).filter(i => ITEMS[i]);
+    s.focus = s.focus ?? {};
+    s.genLevel = Object.fromEntries(Object.entries(s.genLevel ?? {}).map(([k, v]) => [k, Math.min(MAX_GEN_LEVEL, Math.max(1, v))]));
+    s.binned = s.binned && known(s.binned) ? s.binned : null;
+    // Every fixture the player has earned must exist somewhere.
+    for (const f of [...GENS, ...DEVICES]) {
+      if (f.level > s.level || [...s.board, ...s.storage].some(p => p?.id === f.id)) continue;
+      const piece: Piece = { uid: s.nextUid++, id: f.id };
+      if (ITEMS[f.id].kind === "device") piece.hold = [];
+      const at = nearestEmpty(s.board, 24);
+      if (at >= 0) s.board[at] = piece;
+      else s.storage.push(piece);
+    }
+    // Anything that was cooking when the app closed is done.
+    for (let i = 0; i < CELLS; i++) if (s.board[i]?.cook) s = finishCooking(s, i).state;
+    fillOrders(s, Math.random);
+    return s;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,213 @@
+import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
+import type { Fx } from "../App";
+import { ITEMS } from "../game/content";
+import { COLS, ROWS, dropKind } from "../game/engine";
+import type { GameState } from "../game/engine";
+import { Art } from "./Art";
+
+export interface BoardHandle {
+  /** Animate a piece from another square to where it now sits. */
+  fly: (uid: number, from: number) => void;
+}
+
+interface Props {
+  state: GameState;
+  selected: number | null;
+  wanted: Set<string>;
+  fx: Fx[];
+  hint: number[] | null;
+  cookMs: number;
+  onTap: (at: number) => void;
+  onDrop: (from: number, to: number | "storage" | "bin") => void;
+}
+
+interface Drag {
+  id: number;
+  from: number;
+  uid: number;
+  x: number;
+  y: number;
+  moved: boolean;
+  repeating: boolean;
+}
+
+const DRAG_PX = 7;
+const HOLD_MS = 380;
+const REPEAT_MS = 130;
+
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, selected, wanted, fx, hint, cookMs, onTap, onDrop }, ref) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const pieces = useRef(new Map<number, HTMLDivElement>());
+  const drag = useRef<Drag | null>(null);
+  const holdTimer = useRef(0);
+  /** Side of a square in pixels; 0 until the space has been measured. */
+  const [cell, setCell] = useState(0);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [over, setOver] = useState<number | "storage" | "bin" | null>(null);
+  const flights = useRef<{ uid: number; from: number }[]>([]);
+  const latest = useRef({ state, onTap, onDrop, cell });
+  latest.current = { state, onTap, onDrop, cell };
+
+  useLayoutEffect(() => {
+    const el = wrap.current!;
+    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 8) / COLS, (el.clientHeight - 8) / ROWS))));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const spot = (at: number, size = cell) => `translate3d(${(at % COLS) * size}px, ${Math.floor(at / COLS) * size}px, 0)`;
+
+  useImperativeHandle(ref, () => ({ fly: (uid, from) => void flights.current.push({ uid, from }) }), []);
+  useLayoutEffect(() => {
+    for (const { uid, from } of flights.current.splice(0)) {
+      const el = pieces.current.get(uid);
+      if (!el) continue;
+      el.animate?.([{ transform: `${spot(from)} scale(.3)` }, { transform: `${el.style.transform} scale(1.12)`, offset: 0.75 }, { transform: `${el.style.transform} scale(1)` }], { duration: 230, easing: "ease-out" });
+    }
+  });
+
+  const cellAt = (x: number, y: number): number | null => {
+    const b = grid.current!.getBoundingClientRect();
+    const c = Math.floor((x - b.left) / latest.current.cell);
+    const r = Math.floor((y - b.top) / latest.current.cell);
+    return c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null;
+  };
+  const targetAt = (x: number, y: number): number | "storage" | "bin" | null => {
+    const at = cellAt(x, y);
+    if (at !== null) return at;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-drop]")) {
+      const b = el.getBoundingClientRect();
+      if (x >= b.left - 6 && x <= b.right + 6 && y >= b.top - 6 && y <= b.bottom + 30) return el.dataset.drop as "storage" | "bin";
+    }
+    return null;
+  };
+
+  const stopHold = () => window.clearTimeout(holdTimer.current);
+  useEffect(() => stopHold, []);
+
+  const down = (e: PointerEvent) => {
+    if (drag.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const at = cellAt(e.clientX, e.clientY);
+    if (at === null) return;
+    const p = state.board[at];
+    if (!p) return onTap(at);
+    grid.current!.setPointerCapture(e.pointerId);
+    drag.current = { id: e.pointerId, from: at, uid: p.uid, x: e.clientX, y: e.clientY, moved: false, repeating: false };
+    // Press and hold a generator to keep the ingredients coming.
+    if (ITEMS[p.id].kind === "gen") {
+      const again = () => {
+        const d = drag.current;
+        if (!d || d.moved) return;
+        d.repeating = true;
+        const before = latest.current.state;
+        latest.current.onTap(d.from);
+        if (before.board.some(x => !x)) holdTimer.current = window.setTimeout(again, REPEAT_MS);
+      };
+      holdTimer.current = window.setTimeout(again, HOLD_MS);
+    }
+  };
+
+  const move = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId || d.repeating) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < DRAG_PX) return;
+      d.moved = true;
+      stopHold();
+      setDragging(d.uid);
+    }
+    const el = pieces.current.get(d.uid);
+    // Lift it a little, so a fingertip does not hide it.
+    const lift = e.pointerType === "touch" ? cell * 0.35 : 0;
+    if (el) el.style.transform = `translate3d(${(d.from % COLS) * cell + dx}px, ${Math.floor(d.from / COLS) * cell + dy - lift}px, 0) scale(1.18)`;
+    setOver(targetAt(e.clientX, e.clientY));
+  };
+
+  const finish = useCallback((e: PointerEvent, cancelled: boolean) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    stopHold();
+    setDragging(null);
+    setOver(null);
+    const { onTap: tap, onDrop: drop, cell: size } = latest.current;
+    // Something may have landed or moved during the drag: go by the piece, not the square.
+    const from = latest.current.state.board.findIndex(p => p?.uid === d.uid);
+    const el = pieces.current.get(d.uid);
+    if (el && from >= 0) el.style.transform = `translate3d(${(from % COLS) * size}px, ${Math.floor(from / COLS) * size}px, 0)`;
+    if (cancelled || from < 0 || d.repeating) return;
+    if (!d.moved) return tap(from);
+    const to = targetAt(e.clientX, e.clientY);
+    if (to !== null && to !== from) drop(from, to);
+    // targetAt only reads refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    for (const el of document.querySelectorAll<HTMLElement>("[data-drop]")) el.classList.toggle("over", dragging !== null && el.dataset.drop === over);
+  }, [over, dragging]);
+
+  const dragFrom = dragging === null ? -1 : state.board.findIndex(p => p?.uid === dragging);
+  return (
+    <div className="board-wrap" ref={wrap}>
+      <div
+        className="board"
+        ref={grid}
+        style={{ width: cell * COLS, height: cell * ROWS, ["--cell" as string]: `${cell}px`, ["--cook" as string]: `${cookMs}ms` }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={e => finish(e, false)}
+        onPointerCancel={e => finish(e, true)}
+      >
+        {typeof over === "number" && dragFrom >= 0 && <div className={"target " + dropKind(state, dragFrom, over)} style={{ transform: spot(over) }} />}
+        {/* Keyed by size, so a rotated or resized screen redraws in place instead of sliding everything.
+            Drawn in uid order so React never has to reorder nodes mid-animation. */}
+        <Fragment key={cell}>
+        {cell > 0 && state.board
+          .flatMap((p, at) => (p ? [{ p, at }] : []))
+          .sort((a, b) => a.p.uid - b.p.uid)
+          .map(({ p, at }) => {
+            const kind = ITEMS[p.id].kind;
+            const helps = dragFrom >= 0 && at !== dragFrom && ["merge", "combine", "insert"].includes(dropKind(state, dragFrom, at));
+            const cls = ["piece", kind, p.uid === selected && "selected", p.uid === dragging && "dragging", helps && "helps", hint?.includes(at) && "nudge", p.cook && "cooking"];
+            return (
+              <div
+                key={p.uid}
+                className={cls.filter(Boolean).join(" ")}
+                style={{ transform: spot(at) }}
+                ref={el => {
+                  if (el) pieces.current.set(p.uid, el);
+                  else pieces.current.delete(p.uid);
+                }}
+              >
+                <Art id={p.id} />
+                {wanted.has(p.id) && <i className="tick" />}
+                {!!p.hold?.length && (
+                  <span className="hold">{p.hold.map(h => <Art key={h} id={h} />)}</span>
+                )}
+                {p.cook && (
+                  <>
+                    <span className="puffs"><i /><i /><i /></span>
+                    <span className="bar" key={p.batch}><i /></span>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </Fragment>
+        {fx.map(f => (
+          <div key={f.key} className={"fx " + f.kind} style={{ transform: spot(f.at) }}>
+            {[0, 1, 2, 3, 4, 5].map(i => <i key={i} style={{ ["--a" as string]: `${i * 60 + 20}deg` }} />)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+});
+

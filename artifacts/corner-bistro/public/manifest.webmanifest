@@ -1,0 +1,15 @@
+{
+  "name": "Corner Bistro",
+  "short_name": "Bistro",
+  "description": "A relaxed merge-and-cook game with no energy, timers, ads or purchases.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6ead7",
+  "theme_color": "#24565a",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

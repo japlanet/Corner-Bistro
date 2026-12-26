@@ -1,0 +1,45 @@
+# Corner Bistro
+
+A merge-and-cook game for phones. Tap generators for ingredients, merge matching ones into better ones,
+combine and cook them, and serve the customers. There is no energy, no cooldown, no timer, no story, no ads
+and nothing to buy.
+
+**Play:** https://japlanet.github.io/Corner-Bistro/ (on a phone, add it to the Home Screen; it then works offline)
+
+- **Generators** are free and unlimited. Tap for one ingredient, hold for a stream. They lean towards what the
+  waiting customers need, or can be set to give just one kind.
+- **Merge** two of the same ingredient for the next step. **Split** undoes a merge.
+- **Combine** two foods by dropping one on the other. **Cook** by dropping food on a device; it takes under two
+  seconds, and a tap finishes it at once.
+- **Orders** never expire and can be swapped for free. The first seat always has a quick one.
+- **Levels** unlock 6 generators and 10 devices up to level 18; after that orders continue endlessly.
+- **Coins** buy better generators, storage, tables and second devices.
+- Nothing can get stuck: binning can be undone, equipment cannot be binned, and food in storage counts for orders.
+- Settings has separate sound and music switches, **Check for update**, and a hold-for-two-seconds start over.
+
+## Layout
+
+Same pnpm workspace shape as the other games. The game lives in `artifacts/corner-bistro`.
+
+| Path | What |
+| --- | --- |
+| `src/game/content.ts` | Every ingredient chain, generator, device and recipe, with unlock levels. |
+| `src/game/engine.ts` | The rules as pure functions: generating, merging, cooking, orders, upgrades. |
+| `src/game/save.ts` | Reading a saved game back safely. |
+| `src/game/engine.test.ts` | Checks the recipes for conflicts, plays 6 whole games to level 24, and fuzzes the rules. |
+| `src/art/art.ts` | All pictures, drawn as SVG in code. |
+| `src/audio/engine.ts` | All sound, synthesised with Web Audio. |
+| `src/components/` | Board (drag and tap), customers, bottom tray and panels. |
+
+To add a dish: one `dish(...)` line in `content.ts` and one drawing with the same id in `art.ts`. The tests report
+recipes that clash or lead nowhere, and anything without a drawing.
+
+## Running it
+
+```sh
+pnpm install
+PORT=5177 BASE_PATH=/ pnpm --filter @workspace/corner-bistro run dev
+pnpm run build   # typecheck, tests and production build
+```
+
+Pushing to `main` deploys to GitHub Pages.
