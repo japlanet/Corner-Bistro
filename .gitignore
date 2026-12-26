@@ -14,4 +14,4 @@ Thumbs.db
 .claude/
 .vscode/
 .idea/
-tools/out
+artifacts/*/tools/out

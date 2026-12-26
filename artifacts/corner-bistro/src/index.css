@@ -58,11 +58,11 @@ small { font-weight: 700; color: var(--soft); }
 
 .orders { position: relative; z-index: 2; display: flex; justify-content: safe center; gap: 7px; padding: 4px 10px 9px; overflow-x: auto; scrollbar-width: none; }
 .orders::-webkit-scrollbar { display: none; }
-.order { flex: 1 0 calc((100% - 14px) / 3); max-width: 240px; text-align: left; animation: arrive .35s ease-out; }
+.order { min-width: 0; flex: 1 0 calc((100% - 14px) / 3); max-width: 240px; text-align: left; animation: arrive .35s ease-out; }
 .order:active .dishes { transform: translateY(2px); }
 .who { position: relative; display: flex; align-items: flex-start; justify-content: space-between; height: 60px; }
-.face { width: 72px; height: 72px; margin: -2px 0 -12px -3px; filter: drop-shadow(0 2px 3px #3a1c1066); }
-.pay, .serve { margin-top: 13px; border-radius: 12px; font: 600 14px "Fredoka"; white-space: nowrap; }
+.face { flex: none; width: 72px; height: 72px; margin: -2px 0 -12px -3px; filter: drop-shadow(0 2px 3px #3a1c1066); }
+.pay, .serve { position: absolute; right: 0; top: 0; margin-top: 13px; border-radius: 12px; font: 600 14px "Fredoka"; white-space: nowrap; }
 .pay { display: flex; align-items: center; gap: 2px; background: #fffaf0; color: #7a4a2a; padding: 2px 8px 2px 3px; margin-right: 1px; box-shadow: 0 2px 3px #0004; }
 .pay .art { width: 19px; }
 .serve { background: linear-gradient(#8fd45f, #4f9f38); color: #fff; padding: 6px 10px; text-shadow: 0 1px 1px #2a5a1a; box-shadow: inset 0 2px 0 #c4f09a, inset 0 -2px 0 #357a26, 0 3px 4px #0005; animation: beat 1s ease-in-out infinite alternate; }
@@ -237,4 +237,8 @@ small { font-weight: 700; color: var(--soft); }
   .piece.cooking > .art, .piece.helps > .art, .piece.nudge > .art, .order, .serve, .fx i { animation: none; }
   .fx { display: none; }
   .piece.nudge { outline: 3px solid var(--gold); border-radius: 9px; }
+}
+/* Tall phones have room to show more of each customer. */
+@media (min-height: 740px) and (max-width: 699px) {
+  .who { height: 70px; } .face { width: 80px; height: 80px; margin-bottom: -10px; } .pay, .serve { margin-top: 20px; }
 }

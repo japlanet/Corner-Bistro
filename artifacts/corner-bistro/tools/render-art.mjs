@@ -14,7 +14,8 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const { svg, person, ART_IDS, PEOPLE_COUNT } = await import(path.join(ROOT, "src/art/art.ts"));
+const { svg, ART_IDS } = await import(path.join(ROOT, "src/art/art.ts"));
+const { person, PEOPLE_COUNT } = await import(path.join(ROOT, "src/art/people.ts"));
 
 const { scene, SCENE } = await import(path.join(ROOT, "src/art/scene.ts"));
 
@@ -22,7 +23,7 @@ const jobs = Object.fromEntries(ART_IDS.map(id => [id, svg(id)]));
 for (let i = 0; i < PEOPLE_COUNT; i++) jobs[`face-${i}`] = person(i);
 
 /** Runs inside the page. */
-async function paint(jobs, SIZE, scene, SCENE) {
+async function paint(jobs, ITEM_SIZE, scene, SCENE) {
   const NS = "http://www.w3.org/2000/svg";
   const INK = "#4a2c22";
   const GRAINY = new Set("bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes".split(" "));
@@ -103,13 +104,14 @@ async function paint(jobs, SIZE, scene, SCENE) {
     }
     // Fill the square: small drawings grow a little, tall ones are never cut off.
     const face = id.startsWith("face-");
+    const SIZE = face ? 264 : ITEM_SIZE;
     const b = face ? { x: 1, y: -1, width: 62, height: 65 } : g.getBBox();
     const pad = face ? 0 : 4;
     const side = face ? 66 : Math.max(b.width + pad * 2, b.height + pad * 2, 54);
     const x = b.x + b.width / 2 - side / 2;
     const y = face ? b.y : b.y + b.height / 2 - side / 2;
     const shadow = face ? "" : `<filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx=".6" dy="1.500" stdDeviation="1.100" flood-color="#3a1c10" flood-opacity=".42"/></filter>`;
-    const doc = `<svg xmlns="${NS}" width="${SIZE * 2}" height="${SIZE * 2}" viewBox="${x} ${y} ${side} ${side}"><defs>${Object.values(defs).join("")}${FILTER("gloss", 0.75, 0)}${FILTER("china", 0.5, 0, "#4a5a9a", 0.32)}${FILTER("steel", 0.6, 0, "#10182c", 0.4)}${FILTER("skin", 0.12, 0, "#8a1c08", 0.22)}${FILTER("cream", 0.45, 0, "#b0702c", 0.36)}${FILTER("baked", 0.25, 1)}${shadow}</defs><g ${face ? "" : 'filter="url(#drop)"'}>${g.innerHTML}</g></svg>`;
+    const doc = `<svg xmlns="${NS}" width="${SIZE * 2}" height="${SIZE * 2}" viewBox="${x} ${y} ${side} ${side}"><defs>${Object.values(defs).join("")}${FILTER("gloss", 0.75, 0)}${FILTER("china", 0.5, 0, "#4a5a9a", 0.32)}${FILTER("steel", 0.6, 0, "#10182c", 0.4)}${FILTER("skin", 0.12, 0, "#7a2c18", 0.17)}${FILTER("cream", 0.45, 0, "#b0702c", 0.36)}${FILTER("baked", 0.25, 1)}${shadow}</defs><g ${face ? "" : 'filter="url(#drop)"'}>${g.innerHTML}</g></svg>`;
     const img = new Image();
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(doc);
     await img.decode();
@@ -165,6 +167,9 @@ try {
   if (process.argv.includes("--sheet")) {
     const outDir = path.join(ROOT, "tools/out");
     mkdirSync(outDir, { recursive: true });
+    const faces = path.join(tmp, "faces.html");
+    writeFileSync(faces, `<body style="margin:0;background:#e9c288;display:grid;grid-template-columns:repeat(6,210px)">${Object.keys(pics).filter(i => i.startsWith("face-")).map(i => `<img width=206 src="file://${dir}/${i}.webp">`).join("")}`);
+    chrome(tmp, [`--screenshot=${outDir}/faces.png`, "--window-size=1260,650", "file://" + faces]);
     const ids = Object.keys(pics);
     for (let n = 0; n * 60 < ids.length; n++) {
       const sheet = path.join(tmp, `sheet${n}.html`);

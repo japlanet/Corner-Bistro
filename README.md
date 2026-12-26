@@ -27,7 +27,7 @@ Same pnpm workspace shape as the other games. The game lives in `artifacts/corne
 | `src/game/engine.ts` | The rules as pure functions: generating, merging, cooking, orders, upgrades. |
 | `src/game/save.ts` | Reading a saved game back safely. |
 | `src/game/engine.test.ts` | Checks the recipes for conflicts, plays 6 whole games to level 24, and fuzzes the rules. |
-| `src/art/art.ts`, `scene.ts` | All pictures, drawn as SVG in code: shapes and flat colours only. |
+| `src/art/art.ts`, `people.ts`, `scene.ts` | All pictures, drawn as SVG in code: shapes and flat colours only. |
 | `tools/render-art.mjs` | Paints those drawings with light, shading and texture into `public/art/*.webp`. |
 | `src/audio/engine.ts` | All sound, synthesised with Web Audio. |
 | `src/components/` | Board (drag and tap), customers, bottom tray and panels. |

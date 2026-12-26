@@ -5,7 +5,8 @@ import * as E from "./engine.ts";
 import type { GameState, Result, Rng } from "./engine.ts";
 import { parseSave } from "./save.ts";
 import { readFileSync } from "node:fs";
-import { ART_IDS, PEOPLE_COUNT } from "../art/art.ts";
+import { ART_IDS } from "../art/art.ts";
+import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
 
 function seeded(seed: number): Rng {
