@@ -1,5 +1,5 @@
 import { CHAINS, DEVICES, GENS, ITEMS, nextInChain, usedIn } from "../game/content";
-import { findHint, orderReady } from "../game/engine";
+import { findHint, isKnown, orderReady } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { Art } from "./Art";
 
@@ -60,7 +60,7 @@ export function Tray({ state, at, have, onStorage, onBin, onInfo, onSplit, onEmp
     );
   } else if (p && def) {
     const next = nextInChain(p.id);
-    const uses = usedIn(p.id).length;
+    const uses = usedIn(p.id, id => isKnown(state, id)).length;
     body = (
       <>
         <div className="words">

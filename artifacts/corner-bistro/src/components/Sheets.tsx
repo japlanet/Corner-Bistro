@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPES, RECIPE_FOR, unlockLevel, usedIn } from "../game/content";
+import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPES, RECIPE_FOR, REGULARS, unlockLevel, usedIn } from "../game/content";
 import type { Recipe } from "../game/content";
-import { GEN_ODDS, orderReward, upgrades } from "../game/engine";
+import { GEN_ODDS, isKnown, orderReward, upgrades } from "../game/engine";
 import type { GameEvent, GameState, Order } from "../game/engine";
 import { buildLabel, checkForUpdate } from "../update";
 import { Art, Face } from "./Art";
-
-function Panel({ title, onClose, children, low }: { title: ReactNode; onClose: () => void; children: ReactNode; low?: boolean }) {
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
-  return (
-    <div className="shade" onClick={e => e.target === e.currentTarget && onClose()}>
-      <section className={"panel" + (low ? " low" : "")} role="dialog" aria-modal="true">
-        <h2>{title}<button className="close" onClick={onClose} aria-label="Close">✕</button></h2>
-        <div className="scroll">{children}</div>
-      </section>
-    </div>
-  );
-}
+import { Panel } from "./Panel";
+import { RegularsList } from "./Regulars";
 
 function Tile({ id, onItem, got, label = true }: { id: string; onItem: (id: string) => void; got?: boolean; label?: boolean }) {
   return (
@@ -96,8 +81,8 @@ export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; st
     );
   }
   if (def.kind === "device") {
-    const list = RECIPES.filter(r => r.via === id && unlockLevel(r.out) <= state.level);
-    const more = RECIPES.filter(r => r.via === id).length - list.length;
+    const list = RECIPES.filter(r => r.via === id && unlockLevel(r.out) <= state.level && isKnown(state, r.out));
+    const more = RECIPES.filter(r => r.via === id && isKnown(state, r.out)).length - list.length;
     return (
       <Panel title={title} onClose={onClose}>
         {list.map(r => <RecipeRow key={r.out} r={r} have={have} onItem={onItem} />)}
@@ -105,7 +90,7 @@ export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; st
       </Panel>
     );
   }
-  const uses = usedIn(id).filter(r => unlockLevel(r.out) <= state.level);
+  const uses = usedIn(id, x => isKnown(state, x)).filter(r => unlockLevel(r.out) <= state.level);
   return (
     <Panel title={title} onClose={onClose}>
       <HowTo id={id} have={have} onItem={onItem} />
@@ -119,15 +104,16 @@ export function ItemSheet({ id, state, have, onClose, onItem }: { id: string; st
   );
 }
 
-export function OrderSheet({ order, have, onClose, onItem, onSwap }: { order: Order; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void; onSwap: () => void }) {
+export function OrderSheet({ order, have, onClose, onItem, onSwap, onSecret }: { order: Order; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void; onSwap: () => void; onSecret?: () => void }) {
   return (
-    <Panel title={<><span className="big"><Face n={order.person} /></span>Order, {orderReward(order).coins} coins</>} onClose={onClose}>
+    <Panel title={<><span className="big"><Face n={order.person} /></span>{REGULARS[order.person].name}'s order<span className="purse"><Art id="coin" />{orderReward(order).coins}</span></>} onClose={onClose}>
       {order.items.map(i => (
         <div key={i} className="ordered">
           <button className="heading" onClick={() => onItem(i)}><Art id={i} /><b>{ITEMS[i].name}</b>{have[i] ? <em>Ready</em> : null}</button>
           {!have[i] && <HowTo id={i} have={have} onItem={onItem} />}
         </div>
       ))}
+      {onSecret && <button className="wide go" onClick={onSecret}>Work on {REGULARS[order.person].name}'s own dish</button>}
       <button className="wide" onClick={onSwap}>Swap for a different order</button>
       <p className="note centre">Swapping is free. Customers never leave on their own.</p>
     </Panel>
@@ -167,19 +153,21 @@ export function Shop({ state, onClose, onBuy }: { state: GameState; onClose: () 
   );
 }
 
-export function Book({ state, onClose, onItem }: { state: GameState; onClose: () => void; onItem: (id: string) => void }) {
-  const [tab, setTab] = useState<"dishes" | "ingredients">("dishes");
+export type BookTab = "dishes" | "ingredients" | "regulars";
+
+export function Book({ state, tab, onTab, onClose, onItem, onRegular }: { state: GameState; tab: BookTab; onTab: (tab: BookTab) => void; onClose: () => void; onItem: (id: string) => void; onRegular: (person: number) => void }) {
   const seen = new Set(state.seen);
   const groups = tab === "ingredients"
     ? Object.values(CHAINS).map(c => ({ name: c.name, ids: c.items }))
-    : [...DEVICES, { id: "hand", name: "Put together by hand" }].map(d => ({ name: d.name, ids: RECIPES.filter(r => r.via === d.id).map(r => r.out) }));
+    : [...DEVICES, { id: "hand", name: "Put together by hand" }].map(d => ({ name: d.name, ids: RECIPES.filter(r => r.via === d.id && isKnown(state, r.out)).map(r => r.out) }));
   return (
-    <Panel title={<>Recipe book<span className="purse">{seen.size} / {FOODS.length}</span></>} onClose={onClose}>
+    <Panel title={<>Recipe book<span className="purse">{seen.size} / {FOODS.filter(f => isKnown(state, f.id)).length}</span></>} onClose={onClose}>
       <div className="tabs">
-        <button className={tab === "dishes" ? "on" : ""} onClick={() => setTab("dishes")}>Dishes</button>
-        <button className={tab === "ingredients" ? "on" : ""} onClick={() => setTab("ingredients")}>Ingredients</button>
+        <button className={tab === "dishes" ? "on" : ""} onClick={() => onTab("dishes")}>Dishes</button>
+        <button className={tab === "ingredients" ? "on" : ""} onClick={() => onTab("ingredients")}>Ingredients</button>
+        <button className={tab === "regulars" ? "on" : ""} onClick={() => onTab("regulars")}>Regulars</button>
       </div>
-      {groups.map(g => (
+      {tab === "regulars" ? <div><RegularsList state={state} onOpen={onRegular} /></div> : groups.map(g => (
         <div key={g.name}>
           <h3>{g.name}</h3>
           <div className="grid">
@@ -228,6 +216,7 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
         <li>Drop food on a device to cook it, or onto other food to combine them. Good targets glow while you drag.</li>
         <li>Tap a cooking device to finish at once.</li>
         <li>Tap a customer to see the steps, or to serve them when their card turns green. Food in storage counts.</li>
+        <li>People you serve often ask for a dish of their own. Work out its recipe in the recipe book, under Regulars.</li>
       </ul>
       <p className="note centre">{props.state.served} {props.state.served === 1 ? "customer" : "customers"} served</p>
       <button className="wide" onClick={async () => { setMessage("Checking…"); setMessage(UPDATE[await checkForUpdate()]); }}>Check for update</button>

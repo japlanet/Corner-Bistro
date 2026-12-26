@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, MAX_UNLOCK, RECIPES, RECIPE_FOR, effort, handRecipe, unlockLevel, usedIn } from "./content.ts";
+import { CHAINS, DEVICES, FOODS, GENS, ITEMS, MAX_UNLOCK, RECIPES, RECIPE_FOR, REGULARS, effort, handRecipe, unlockLevel, usedIn } from "./content.ts";
 import * as E from "./engine.ts";
 import type { GameState, Result, Rng } from "./engine.ts";
 import { parseSave } from "./save.ts";
@@ -29,7 +29,8 @@ function check(s: GameState) {
   for (const d of DEVICES) assert.equal(pieces.filter(p => p.id === d.id).length, (d.level <= s.level ? 1 : 0) + (s.extra.includes(d.id) ? 1 : 0), d.id);
   assert.equal(s.orders.length, s.tables);
   assert.equal(new Set(s.orders.map(o => o.person)).size, s.orders.length);
-  for (const o of s.orders) for (const i of o.items) assert.ok(ITEMS[i].serve && unlockLevel(i) <= s.level, i);
+  for (const o of s.orders) for (const i of o.items) assert.ok(ITEMS[i].serve && unlockLevel(i) <= s.level && E.isKnown(s, i), i);
+  for (const p of pieces) assert.ok(E.isKnown(s, p.id), `${p.id} made before it was worked out`);
   assert.ok(s.coins >= 0);
 }
 
@@ -65,7 +66,7 @@ test("everything has a drawing that has been painted", () => {
 
 test("nothing is a dead end", () => {
   for (const f of FOODS) {
-    let useful = f.serve || usedIn(f.id).length > 0;
+    let useful = f.serve || usedIn(f.id, () => true).length > 0;
     if (f.chain) useful ||= CHAINS[f.chain].items.indexOf(f.id) < CHAINS[f.chain].items.length - 1;
     assert.ok(useful, `${f.name} leads nowhere`);
   }
@@ -189,13 +190,20 @@ test("every order from the first level to well past the last unlock can be fille
       const r = E.serve(s, order.uid, rng);
       assert.equal(r.events[0].t, "serve");
       s = r.state;
+      // Work out any secret dish the moment it is asked for.
+      for (const [i, secret] of Object.entries(s.secrets))
+        for (let step = secret.step; step < 2; step++) {
+          const need = E.stepNeeds(Number(i), step);
+          s = E.experiment(s, Number(i), need.foods, need.via).state;
+          assert.equal(s.secrets[Number(i)].step, step + 1);
+        }
       const wish = E.upgrades(s).find(u => u.cost <= s.coins);
       if (wish && rng() < 0.5) s = E.buy(s, wish.key, rng).state;
       // Clear leftovers now and then, as a player would.
       if (s.board.filter(Boolean).length > 45) s.board.forEach((p, i) => p && ITEMS[p.id].kind === "food" && rng() < 0.6 && (s = E.bin(s, i).state));
       check(s);
     }
-    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, dishes ordered ${ordered.size}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
+    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, dishes ordered ${ordered.size}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
   }
 });
 
@@ -222,13 +230,46 @@ test("random fiddling never breaks anything", () => {
       else if (roll < 0.94) s = E.undoBin(s).state;
       else if (roll < 0.96) s = E.swapOrder(s, s.orders[any(s.orders.length)].uid, rng).state;
       else if (roll < 0.97 && ups.length) s = E.buy(s, ups[any(ups.length)].key, rng).state;
-      else for (const o of s.orders) if (E.orderReady(o, E.stock(s))) { s = E.serve(s, o.uid, rng).state; break; }
+      else if (roll < 0.98) {
+        const pantry = E.pantryFor(s);
+        const who = any(16);
+        s = E.experiment(s, who, [pantry[any(pantry.length)], pantry[any(pantry.length)]], DEVICES[any(10)].id).state;
+        if (rng() < 0.3) s = E.askHint(s, who, rng).state;
+      } else for (const o of s.orders) if (E.orderReady(o, E.stock(s))) { s = E.serve(s, o.uid, rng).state; break; }
       check(s);
     }
     const back = parseSave(JSON.stringify(s))!;
     assert.ok(back);
     check(back);
   }
+});
+
+test("secret dishes: hidden until solved, honest reactions, hints always lead there", () => {
+  assert.equal(REGULARS.length, E.PEOPLE);
+  for (let who = 0; who < REGULARS.length; who++) {
+    let s = E.newGame(seeded(who));
+    s.level = unlockLevel(REGULARS[who].dish);
+    s.secrets[who] = { step: 0, tries: [], hints: [] };
+    const pantry = E.pantryFor(s);
+    for (let step = 0; step < 2; step++) {
+      const need = E.stepNeeds(who, step);
+      const made = REGULARS[who].steps[step].out;
+      assert.ok(!E.isKnown(s, made));
+      assert.ok(need.foods.every(f => pantry.includes(f)), `${made} needs something not in the pantry`);
+      // One right food, cooked the wrong way.
+      const wrong = E.experiment(s, who, [need.foods[0]], need.via === "hand" ? "d-oven" : "hand").state.secrets[who];
+      assert.deepEqual([wrong.step, wrong.tries[0].right, wrong.tries[0].viaRight], [step, 1, false]);
+      for (let i = 0; i < 5; i++) s = E.askHint(s, who).state;
+      const hints = s.secrets[who].hints;
+      assert.deepEqual([...hints].sort(), [...need.foods, need.via].sort());
+      s = E.experiment(s, who, hints.filter(h => h !== need.via), need.via).state;
+      assert.ok(E.isKnown(s, made));
+    }
+    assert.deepEqual(parseSave(JSON.stringify(s))!.secrets, s.secrets);
+  }
+  // A game saved before regulars existed still opens.
+  const { visits, secrets, ...old } = E.newGame();
+  assert.deepEqual(parseSave(JSON.stringify(old))!.secrets, {});
 });
 
 test("damaged saves are refused, not half-loaded", () => {
@@ -241,5 +282,5 @@ test("content summary", () => {
   const n = (serve: boolean) => FOODS.filter(f => f.serve === serve).length;
   const hardest = [...FOODS].filter(f => f.serve).sort((a, b) => effort(b.id) - effort(a.id)).slice(0, 5).map(f => `${f.name} ${effort(f.id)}`);
   console.log(`${FOODS.length} foods, ${n(true)} can be ordered; hardest: ${hardest.join(", ")}`);
-  assert.equal(handRecipe("milk1", "espresso")?.out, "latte");
+  assert.equal(handRecipe("milk1", "espresso", () => true)?.out, "latte");
 });

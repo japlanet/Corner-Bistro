@@ -6,13 +6,17 @@ import { Art } from "./components/Art";
 import { Orders } from "./components/Orders";
 import { Tray } from "./components/Tray";
 import { Book, ItemSheet, LevelUp, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
-import { ITEMS } from "./game/content";
+import type { BookTab } from "./components/Sheets";
+import { RegularCard, TestKitchen } from "./components/Regulars";
+import { ITEMS, REGULARS } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
 import { SAVE_KEY, parseSave } from "./game/save";
 
 export type Sheet =
-  | { name: "shop" | "book" | "settings" | "storage" }
+  | { name: "shop" | "settings" | "storage" }
+  | { name: "book"; tab: BookTab }
+  | { name: "kitchen"; person: number; back?: Sheet }
   | { name: "item"; id: string; back?: Sheet }
   | { name: "order"; uid: number };
 
@@ -61,6 +65,7 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(null);
+  const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
   const [toast, setToast] = useState<Toast | null>(null);
   const [hint, setHint] = useState<number[] | null>(null);
@@ -151,6 +156,22 @@ export default function App() {
             break;
           case "buy":
             audio.playCombine();
+            break;
+          case "regular":
+            audio.playLevel();
+            setNews(ev);
+            break;
+          case "tried":
+            audio.playInsert();
+            break;
+          case "solved":
+            if (ev.done) {
+              audio.playLevel();
+              setNews(ev);
+            } else {
+              audio.playCooked();
+              say(`Solved: ${ITEMS[REGULARS[ev.person].steps[ev.step].out].name}`, REGULARS[ev.person].steps[ev.step].out);
+            }
             break;
           case "level":
             audio.playLevel();
@@ -244,9 +265,14 @@ export default function App() {
   }, []);
   const open = (name: "shop" | "book" | "settings" | "storage") => {
     audio.playTick();
-    setSheet({ name });
+    setSheet(name === "book" ? { name, tab: "dishes" } : { name });
   };
-  const close = useCallback(() => setSheet(s => (s?.name === "item" && s.back ? s.back : null)), []);
+  const openKitchen = (person: number) => {
+    audio.playTick();
+    setSheet(s => ({ name: "kitchen", person, back: s?.name === "book" ? s : undefined }));
+  };
+  const puzzle = Object.values(state.secrets).some(x => x.step < 2 && !x.tries.length);
+  const close = useCallback(() => setSheet(s => ((s?.name === "item" || s?.name === "kitchen") && s.back ? s.back : null)), []);
   const order = sheet?.name === "order" ? state.orders.find(o => o.uid === sheet.uid) : undefined;
 
   return (
@@ -265,7 +291,7 @@ export default function App() {
           <b>{state.coins}</b>
         </div>
         <button className={"round" + (canAfford ? " dot" : "")} onClick={() => open("shop")} aria-label="Kitchen upgrades"><Art id="shop" /></button>
-        <button className="round" onClick={() => open("book")} aria-label="Recipe book"><Art id="book" /></button>
+        <button className={"round" + (puzzle ? " dot" : "")} onClick={() => { open("book"); if (puzzle) setSheet({ name: "book", tab: "regulars" }); }} aria-label="Recipe book"><Art id="book" /></button>
         <button className="round" onClick={() => open("settings")} aria-label="Settings"><Art id="gear" /></button>
       </header>
 
@@ -308,7 +334,18 @@ export default function App() {
       )}
 
       {sheet?.name === "shop" && <Shop state={state} onClose={close} onBuy={key => act(E.buy(live.current, key))} />}
-      {sheet?.name === "book" && <Book state={state} onClose={close} onItem={openItem} />}
+      {sheet?.name === "book" && <Book state={state} tab={sheet.tab} onTab={tab => { audio.playTick(); setSheet({ name: "book", tab }); }} onClose={close} onItem={openItem} onRegular={openKitchen} />}
+      {sheet?.name === "kitchen" && state.secrets[sheet.person] && (
+        <TestKitchen
+          key={sheet.person}
+          person={sheet.person}
+          state={state}
+          onClose={close}
+          onTry={(foods, via) => act(E.experiment(live.current, sheet.person, foods, via))}
+          onHint={() => act(E.askHint(live.current, sheet.person))}
+          onRecipe={openItem}
+        />
+      )}
       {sheet?.name === "storage" && <Storage state={state} onClose={close} onTake={i => act(E.unstore(live.current, i))} />}
       {sheet?.name === "item" && <ItemSheet id={sheet.id} state={state} have={have} onClose={close} onItem={openItem} />}
       {order && (
@@ -317,6 +354,7 @@ export default function App() {
           have={have}
           onClose={close}
           onItem={openItem}
+          onSecret={(state.secrets[order.person]?.step ?? 2) < 2 ? () => openKitchen(order.person) : undefined}
           onSwap={() => {
             act(E.swapOrder(live.current, order.uid));
             setSheet(null);
@@ -344,6 +382,20 @@ export default function App() {
             setSheet(null);
           }}
           onClose={close}
+        />
+      )}
+      {news && !level && (
+        <RegularCard
+          event={news}
+          onClose={() => {
+            // Solving from the test kitchen ends back at the board.
+            if (news.t === "solved") setSheet(null);
+            setNews(null);
+          }}
+          onOpen={() => {
+            setNews(null);
+            openKitchen(news.person);
+          }}
         />
       )}
       {level && <LevelUp event={level} onClose={() => setLevel(null)} />}

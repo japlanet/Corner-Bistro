@@ -98,6 +98,19 @@ const basket = (col = "#c98d4e"): S => p("M8 34h48l-6 22H14z", col) + l("M10 42h
 const pastaTop = l("M16 30c6-5 12 6 18 0s10 4 14-1M18 34c6-5 10 5 16 0s8 3 12 0M22 27c4-3 8 4 13 0s6 1 8 1", "#f7d982", 3.6) + l("M16 30c6-5 12 6 18 0s10 4 14-1", "#dcae4a", 1.2);
 const tin = (body: S, band: S): S => p("M13 16h38v36c0 6-38 6-38 0z", body) + nr(14, 26, 36, 18, 0, band) + e(32, 16, 19, 6, "#dfe9ec") + l("M13 16v36c0 6 38 6 38 0V16");
 
+// -- the regulars' secret dishes -------------------------------------------------
+const casserole = (fill: S, top = "", col = "#4f8f95"): S => p("M3 32c0-10 58-10 58 0l-4 17c-3 6-47 6-50 0z", col) + q("M9 40c1 5 3 8 6 10-1-3-2-7-2-9z", "#fff", 0.35) + e(32, 31, 28, 9.5, "#f4ead9") + ne(32, 31.4, 24.5, 7.2, fill) + top;
+const strands = (f: S, d: S, dy = 0): S => ["M17 31c5-8 13-6 15 0s9 4 14-3", "M18 35c6 3 9-5 15-4s7 5 13 1", "M22 27c5-4 10-2 13 1s6 0 9-2"].map(path => `<g transform="translate(0 ${dy})">` + l(path, d, 4.6) + l(path, f, 3) + "</g>").join("");
+const shrimp = (x: number, y: number, k = 1, a = 0): S => at(p("M46 18C30 8 10 18 12 36c1 10 10 16 20 14l-1-9c-5 1-9-2-9-7 0-9 12-12 20-7z", "#f58a66") + l("M36 15l-3 9M24 18l3 8M15 27l8 4M15 40l8-3", "#fbd0ba", 2.6) + p("M30 50l10-4 1 6 5 4-12 2z", "#e2613f") + ne(42, 19, 1.6, 1.6, INK), x, y, k, a);
+const slicedLoaf = (f: S, inside: S, top = ""): S => plate() + p("M6 40c-3-12 4-20 14-20h22c10 0 16 8 14 20 0 6-3 8-8 8H14c-5 0-8-2-8-8z", f) + p("M36 48V31c-4-7 3-12 10-12s14 5 10 12v17z", inside) + top;
+const muffin2 = (x: number, y: number, f: S): S => p(`M${x - 10} ${y}h20l-3 14h-14z`, "#d2504a") + l(`M${x - 5} ${y + 2}l1 11M${x} ${y + 2}v11M${x + 5} ${y + 2}l-1 11`, "#a53a34", 1.6) + p(`M${x - 13} ${y}c-3-7 3-10 6-11 2-6 13-6 15 0 4 1 8 5 5 11-4 3-22 3-26 0z`, f);
+const stuffed = (x: number, f: S): S => p(`M${x - 12} 30c-3 8 1 22 7 22 2 0 3-1 5-1s3 1 5 1c6 0 10-14 7-22z`, f) + p(`M${x - 13} 30c0-9 5-12 13-12s13 3 13 12c-4 3-7-1-10 2s-6 3-8 0-5 1-8-2z`, "#fbc63f") + dots([[x - 5, 24], [x + 4, 22], [x + 6, 27], [x - 1, 28]], 1.7, "#b5552e");
+const tortilla = (y: number): S => e(32, y, 24, 8, "#f2cf7c") + dots([[22, y - 2], [36, y + 2], [42, y - 2], [28, y + 3]], 1.6, "#c98d3e");
+const taco = (x: number, y: number): S => `<g transform="translate(${x} ${y})">` + p("M4 26C5 4 35 0 40 22c-4 5-32 8-36 4z", "#e8ae45") + p("M5 22q3-6 6-3t5-5 6-1 5-4 6 2 5 1 3 8L6 26z", "#7fbd4f") + dots([[13, 17], [22, 12], [31, 13]], 2.800, "#e4553d") + p("M2 32C3 10 34 6 40 28c-3 6-36 9-38 4z", "#f4c55c") + dots([[12, 26], [20, 20], [28, 25], [33, 19]], 1.3, "#c98d3e") + "</g>";
+const roll = (x: number, y: number, f: S, m: S, glaze: S): S => `<g transform="translate(${x} ${y})">` + p("M6 4h26c6 0 6 15 0 15H6z", f) + e(6, 11.5, 5, 7.6, f) + e(6, 11.5, 2.900, 4.8, m) + l("M15 6l4 10M22 6l4 10", glaze, 2) + "</g>";
+const breadTri = (x: number, y: number, a: number): S => `<g transform="translate(${x} ${y}) rotate(${a})">` + p("M-11 9L0-10l11 19z", "#dc9c4c") + p("M-7 6.500L0-6l7 12.500z", "#fbe3a6") + "</g>";
+const foldedCrepe = (x: number, y: number, a: number): S => at(p("M8 44C10 22 28 8 56 10c2 16-10 36-30 42-8 1-17-2-18-8z", "#f0c26c") + l("M14 44c4-14 18-26 40-30M22 48c8-8 20-18 32-32", "#c98d3e", 2) + dots([[24, 34], [36, 26], [34, 38], [46, 22]], 1.8, "#cf943f"), x, y, 0.62, a);
+
 const ART: Record<string, S> = {
   // -- coffee and tea --
   bean1: bean,
@@ -256,6 +269,39 @@ const ART: Record<string, S> = {
   icedtea: glass("#d98a35", ice(24, 27, 10) + ice(33, 38, -12) + lemonSlice(46, 15, 0.950) + mint(24, 20), "#d2504a"),
   sundae: coupe(scoop(21, 32, 11, "#fff3cd") + scoop(43, 32, 11, "#fff3cd") + swirl(32, 22, 1.150) + l("M20 24c4 5 6-2 12 1s8-3 12 1", "#74402a", 3) + c(33, 7, 4.500, "#c9283b")),
   bananasplit: at(banana, 2, 8, 0.900, -4) + scoop(20, 34, 9.500, "#fff3cd") + scoop(34, 31, 9.500, "#8a5233") + scoop(47, 34, 9, "#f48a9b") + p("M3 38h58c-4 12-14 15-29 15S7 50 3 38z", "#cfe7ea") + q("M9 42c3 4 8 7 14 8-7 0-13-3-16-8z", "#fff", 0.800) + swirl(33, 17, 0.600) + c(34, 6, 3.400, "#c9283b"),
+  // -- the regulars' secret dishes, each with its hidden first step --
+  "bakedcod-prep": plate() + [[14, 38, -8], [22, 30, 14], [34, 40, 6], [38, 30, -12]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})">` + p(`M${x - 4} ${y - 3}l22 1c3 1 3 5 0 5l-22 1c-3-1-3-6 0-7z`, "#f0852d") + l(`M${x} ${y - 1}h12`, "#ffd9a0", 1.800) + "</g>").join("") + mint(34, 26),
+  bakedcod: plate() + ne(32, 43, 19, 6, "#fbdf8a") + p("M11 33C13 20 32 15 47 20c9 3 9 11 4 16-8 6-31 7-37 3-2-1-3-3-3-6z", "#fff6e4") + q("M15 28c4-8 18-12 31-7 6 2 7 6 5 9-9-5-24-6-36-2z", "#eab04f", 0.900) + l("M23 24c2 4 2 9 0 14M32 22c2 5 2 11 0 16M41 23c2 4 2 9 0 13", "#d9b98c", 1.600) + [[13, 45], [22, 49], [43, 48], [52, 43]].map(([x, y]) => e(x, y, 5, 3.600, "#f0852d") + ne(x, y - 0.500, 2.200, 1.400, "#f9b25e")).join("") + mint(34, 22),
+  "tealoaf-prep": cup("#c9782a", nr(24, 21, 7, 6, 1.500, "#fff", 0.950) + nr(32, 22, 7, 5, 1.500, "#fff", 0.850), "#f3c9c4"),
+  tealoaf: slicedLoaf("#d98f34", "#f8d583", l("M12 28c6-4 14-4 20-3", "#ffe9ad", 3, 0.800) + dots([[42, 30], [50, 34], [44, 40], [51, 43], [47, 26]], 1.700, "#7a4a22")) + leaf(-2, 38, 0.300, -50),
+  "wakeup-prep": bowl("#4a2618", l("M20 32c5-4 9 3 14 0s8 1 11 0", "#8a5638", 2.600) + at(bean, 25, 14, 0.300, 20), "#fff"),
+  wakeup: plate() + muffin2(19, 32, "#8a5233") + muffin2(45, 32, "#8a5233") + muffin2(32, 38, "#9c6039") + dots([[14, 26], [22, 24], [42, 24], [49, 27], [26, 33], [38, 33]], 1.700, "#3d1f12") + at(bean, 23, 18, 0.280, 10),
+  "oniontart-prep": plate() + strands("#f2bf5a", "#b0702a", 7) + mint(38, 26),
+  oniontart: plate() + p("M5 34h54l-6 14H11z", "#d98f42") + e(32, 33, 28, 11, "#e2a04c") + ne(32, 33.500, 23, 8, "#fbd75f") + onionRing(23, 32, 4.500, "#f1dcef", 2.500) + onionRing(37, 35, 4.500, "#f1dcef", 2.500) + onionRing(43, 30, 3.500, "#f1dcef", 2.500) + dots([[31, 29], [16, 35], [30, 38]], 1.600, "#5ea145"),
+  "stuffedpeppers-prep": bowl("#c25a34", dots([[21, 31], [30, 29], [38, 33], [45, 31], [27, 35]], 2.300, "#f0a45a") + dots([[24, 28], [34, 32], [41, 29]], 1.700, "#5ea145"), "#f4ead9"),
+  stuffedpeppers: plate() + stuffed(18, "#e4453d") + stuffed(46, "#f0a02c") + stuffed(32, "#5ea145"),
+  "steaksandwich-prep": bowl("#8a4a22", strands("#d08a3c", "#6b3414"), "#fff"),
+  steaksandwich: plate() + p("M7 42h50v4c0 6-50 6-50 0z", "#d98f42") + lettuceLayer(39) + p("M8 34c0-5 48-5 48 0v3c0 5-48 5-48 0z", "#7a3d24") + l("M14 36l5 3M26 36l5 3M38 36l5 3", "#4a2113", 2.400) + p("M8 31q4-4 8 0t8 0 8 0 8 0 8 0 8 0c0 5-6 1-8 4s-6-2-10 1-7-3-11 0-6-1-9 0-4-2-2-5z", "#dc9a48") + p("M6 29c0-22 52-22 52 0 0 3-52 3-52 0z", "#d98f42") + l("M18 20l5 5M29 17l5 6M41 18l4 6", "#fae0ac", 3),
+  "cottagepie-prep": bowl("#fbe6a4", p("M18 32c-1-9 7-14 14-14s16 5 14 14c-4 4-24 4-28 0z", "#fdeeb8") + l("M23 28c6-5 12 3 18-3", "#e0b95e", 2) + p("M27 19l6-4 7 3-6 5z", "#fbd84e"), "#4f8f95"),
+  cottagepie: steam(32, 0) + casserole("#8a4a2c", p("M9 31c1-6 5-9 9-7 2-6 9-6 11-2 3-5 10-4 12 1 4-4 12 0 14 8-6 7-40 7-46 0z", "#f7d983") + l("M15 29c3-3 5-3 8-1M27 27c3-3 6-3 9 0M40 28c3-3 6-2 8 1M22 33c4-2 6-2 9 0M36 33c4-2 6-2 9 0", "#c9822f", 2), "#a8453f"),
+  "seafoodpasta-prep": bowl("#ea7445", shrimp(12, 14, 0.360) + shrimp(30, 16, 0.340, 40) + mint(35, 36), "#fff"),
+  seafoodpasta: steam(32, 0) + bowl("#e9b94f", pastaTop + q("M18 32c5-5 20-7 28-1-6 6-22 7-28 1z", "#ec7a4b", 0.850) + shrimp(12, 8, 0.420, -10) + shrimp(30, 9, 0.420, 30) + mint(33, 34), "#5377b5"),
+  "pumpkinloaf-prep": bowl("#ee9330", swirl(32, 27, 0.500) + dots([[20, 32], [44, 32], [38, 35]], 1.600, "#fff"), "#6d8f3c"),
+  pumpkinloaf: slicedLoaf("#cf6f25", "#f3a23f", l("M12 28c6-4 14-4 20-3", "#ffd08a", 3, 0.700) + [[14, 25, 20], [22, 23, -15], [30, 26, 30], [19, 30, 70]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})">` + ne(x, y, 3, 1.600, "#6f8f45") + "</g>").join("")),
+  "cheesecake-prep": plate() + p("M10 34v6c0 9 44 9 44 0v-6z", "#b5763a") + e(32, 34, 22, 8, "#cf9450") + dots([[22, 33], [30, 37], [38, 32], [44, 36], [28, 30]], 1.500, "#8a5227"),
+  cheesecake: plate() + p("M8 34L46 20l10 12v12L8 47z", "#fff3d6") + p("M8 43l48-3v5L8 49z", "#c08243") + p("M8 34L46 20c6 2 10 6 10 12z", "#d93b45") + p("M20 33v6c0 3 4 3 4 0v-3c0-2 4-2 4 0v7c0 3 5 3 5 0v-8z", "#d93b45") + at(strawberry, 29, 1, 0.420, 8),
+  "tacos-prep": plate() + tortilla(42) + tortilla(37) + tortilla(32),
+  tacos: plate() + taco(18, 6) + taco(4, 16),
+  "teasalmon-prep": bowl("#8a5a34", leaf(14, 14, 0.300, -40) + leaf(31, 13, 0.300, 40) + leaf(22, 17, 0.260, 90, "#4f8a3a") + dots([[21, 33], [33, 35], [43, 32]], 1.900, "#fff"), "#5b4a44"),
+  teasalmon: plate() + leaf(1, 14, 0.340, -60) + leaf(38, 6, 0.340, 50, "#83bf55") + at(salmonSlice("#c65a30", "#f0a67c"), 6, 6, 0.780) + q("M17 23c8-7 20-7 29-2-9-1-19 0-29 2z", "#7a2f14", 0.600) + l("M47 14c-3-3 0-5-2-9M53 16c-3-3 0-5-2-9", "#b79f90", 2, 0.800),
+  "breadpudding-prep": plate() + breadTri(20, 36, -8) + breadTri(33, 31, 6) + breadTri(45, 37, 14) + nr(28, 31, 8, 5, 1.500, "#fbd84e"),
+  breadpudding: casserole("#f3c65e", breadTri(17, 25, -14) + breadTri(28, 22, -4) + breadTri(39, 23, 6) + breadTri(49, 27, 16) + dots([[18, 34], [27, 33], [36, 35], [45, 33]], 1.900, "#6b3a22") + dots([[22, 18], [32, 16], [42, 19], [26, 26], [46, 24]], 1, "#fff"), "#f4ead9"),
+  "shakshuka-prep": bowl("#d8432c", l("M19 31c4-3 8-2 10 1M35 29c4-1 7 1 9 4", "#f6c62e", 3.200) + l("M26 35c4-2 8-2 11 0", "#5ea145", 3) + dots([[32, 29], [22, 35]], 1.800, "#f58a66"), "#4a4a52"),
+  shakshuka: l("M50 32h13", "#33333a", 6) + p("M4 30c0 14 10 20 25 20s25-6 25-20z", "#4a4a52") + e(29, 30, 26, 11, "#5d5d66") + ne(29, 30.500, 22, 8.500, "#d8432c") + [[19, 29], [36, 27], [30, 34]].map(([x, y]) => e(x, y, 7.500, 4.300, "#fff") + ne(x, y - 0.300, 3.200, 2.200, "#f9b233")).join("") + mint(27, 27) + mint(44, 34),
+  "crepes-prep": plate() + [42, 38, 34].map(y => e(32, y, 23, 7.500, "#f2cb7a")).join("") + l("M18 34c6-4 10 3 15-1s8 3 13 0M22 37c5-2 10 2 16 0", "#c98d3e", 1.800),
+  crepes: plate() + foldedCrepe(-2, 8, -8) + foldedCrepe(12, 4, 4) + foldedCrepe(24, 6, 18) + bananaSlice(20, 44) + bananaSlice(32, 46) + bananaSlice(44, 43) + l("M16 26c8 4 12-6 18 0s10-4 16 2M20 34c8 3 14-4 24 0", "#a85a18", 2.800),
+  "sausagerolls-prep": plate() + roll(20, 14, "#fbeed2", "#ef9f92", "#e6cf9f") + roll(8, 26, "#fbeed2", "#ef9f92", "#e6cf9f"),
+  sausagerolls: plate() + roll(20, 10, "#dd9440", "#9a4a2a", "#8f5120") + roll(24, 27, "#dd9440", "#9a4a2a", "#8f5120") + roll(5, 21, "#e3a04c", "#9a4a2a", "#8f5120"),
 };
 /** A cooked prawn, for use inside other pictures. */
 function ART_PRAWN(f: S): S {

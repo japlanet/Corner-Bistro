@@ -1,5 +1,5 @@
-import { DEVICES, GENS, ITEMS } from "./content.ts";
-import { CELLS, MAX_GEN_LEVEL, PEOPLE, fillOrders, finishCooking, nearestEmpty } from "./engine.ts";
+import { DEVICES, GENS, ITEMS, REGULARS } from "./content.ts";
+import { CELLS, MAX_GEN_LEVEL, PEOPLE, fillOrders, finishCooking, isKnown, nearestEmpty } from "./engine.ts";
 import type { GameState, Piece } from "./engine.ts";
 
 export const SAVE_KEY = "corner-bistro-save";
@@ -14,6 +14,12 @@ export function parseSave(raw: string | null): GameState | null {
     if (s?.v !== 1 || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
     if (![s.coins, s.xp, s.level, s.served, s.nextUid, s.storageCap, s.tables].every(isNum) || s.level < 1) return null;
     if (!Array.isArray(s.orders) || !Array.isArray(s.seen)) return null;
+    s.visits = s.visits ?? {};
+    s.secrets = Object.fromEntries(
+      Object.entries(s.secrets ?? {})
+        .filter(([i]) => REGULARS[Number(i)])
+        .map(([i, x]) => [i, { step: Math.min(REGULARS[Number(i)].steps.length, x.step || 0), tries: (x.tries ?? []).filter(t => t.foods.every(f => ITEMS[f])), hints: x.hints ?? [] }]),
+    );
     const known = (p: Piece | null) => !!p && !!ITEMS[p.id];
     const tidy = (p: Piece): Piece => {
       if (ITEMS[p.id].kind !== "device") return { uid: p.uid, id: p.id };
@@ -24,7 +30,7 @@ export function parseSave(raw: string | null): GameState | null {
     s.board = s.board.map(p => (known(p) ? tidy(p!) : null));
     s.storage = s.storage.filter(known).map(tidy);
     s.orders = s.orders
-      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve) }))
+      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve && isKnown(s, i)) }))
       .filter(o => o.items.length);
     s.seen = s.seen.filter(i => ITEMS[i]);
     s.recent = (s.recent ?? []).filter(i => ITEMS[i]);

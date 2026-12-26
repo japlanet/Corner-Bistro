@@ -1,7 +1,7 @@
 // The rules, as pure functions: each takes a state and returns a new one plus
 // the events that happened, which the screen turns into sound and movement.
 // There is deliberately no clock in here: nothing recharges, spoils or expires.
-import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPE_FOR, deviceMatches, effort, handRecipe, nextInChain, unlockLevel } from "./content.ts";
+import { CHAINS, DEVICES, FOODS, GENS, ITEMS, RECIPE_FOR, REGULARS, deviceMatches, effort, handRecipe, nextInChain, related, unlockLevel } from "./content.ts";
 
 export const COLS = 7;
 export const ROWS = 9;
@@ -50,7 +50,31 @@ export interface GameState {
   /** The last few dishes ordered, so new customers vary. */
   recent: string[];
   binned: Piece | null;
+  /** How often each person has been served. */
+  visits: Record<number, number>;
+  /** Regulars who have asked for their secret dish. */
+  secrets: Record<number, Secret>;
   nextUid: number;
+}
+
+export interface Secret {
+  /** Steps worked out so far; equal to the number of steps when solved. */
+  step: number;
+  /** Everything tried, newest first. */
+  tries: Try[];
+  /** Revealed on request for the current step: ingredient ids, or the way it is cooked. */
+  hints: string[];
+}
+
+export interface Try {
+  step: number;
+  foods: string[];
+  via: string;
+  /** How many of the foods belong in this step, belong only in the other step, or are near relatives of one that belongs. */
+  right: number;
+  elsewhere: number;
+  close: number;
+  viaRight: boolean;
 }
 
 export type GameEvent =
@@ -67,7 +91,10 @@ export type GameEvent =
   | { t: "store" }
   | { t: "serve"; coins: number; xp: number; order: number }
   | { t: "level"; level: number; unlocked: string[]; coins: number }
-  | { t: "buy" };
+  | { t: "buy" }
+  | { t: "regular"; person: number }
+  | { t: "tried"; right: boolean }
+  | { t: "solved"; person: number; step: number; done: boolean; coins: number };
 
 export interface Result {
   state: GameState;
@@ -104,6 +131,12 @@ function discover(s: GameState, id: string, events: GameEvent[]) {
     s.seen.push(id);
     events.push({ t: "new", id });
   }
+}
+
+/** Is this food's recipe known? Only unsolved parts of secret dishes are not. */
+export function isKnown(s: GameState, id: string): boolean {
+  const secret = ITEMS[id].secret;
+  return !secret || (s.secrets[secret.person]?.step ?? 0) > secret.step;
 }
 
 function make(s: GameState, id: string): Piece {
@@ -176,6 +209,8 @@ export function newGame(rng: Rng = Math.random): GameState {
     served: 0,
     recent: [],
     binned: null,
+    visits: {},
+    secrets: {},
     nextUid: 1,
   };
   s.board[2 * COLS + 2] = make(s, "g-coffee");
@@ -191,17 +226,27 @@ function seatLimit(seat: number, level: number): [min: number, max: number] {
   return [Math.min(8, 2 + level), Math.min(48, 14 + level * 3)];
 }
 
+/** Never the same face twice in the room, and people whose secret dish is within reach drop in more. */
+function nextPerson(s: GameState, rng: Rng): number {
+  const here = new Set(s.orders.map(o => o.person));
+  const free = REGULARS.map((_, i) => i).filter(i => !here.has(i));
+  return pick(free, i => (s.secrets[i] ? 1 : unlockLevel(REGULARS[i].dish) <= s.level + 1 ? 3 : 0.7), rng);
+}
+
 function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): Order {
   const [min, max] = seatLimit(seat, s.level);
   const taken = new Set([...s.orders.flatMap(o => o.items), ...avoid]);
-  const all = FOODS.filter(f => f.serve && unlockLevel(f.id) <= s.level && effort(f.id) <= max);
+  const all = FOODS.filter(f => f.serve && isKnown(s, f.id) && unlockLevel(f.id) <= s.level && effort(f.id) <= max);
   const fresh = all.filter(f => !taken.has(f.id));
   const base = fresh.length ? fresh : all;
   const inRange = base.filter(f => effort(f.id) >= min);
   const pool = inRange.length ? inRange : base;
   const weight = (f: { id: string }) =>
     (s.recent.includes(f.id) ? 0.15 : 1) * (s.level > 1 && unlockLevel(f.id) >= s.level - 1 ? 2.5 : 1) * (s.seen.includes(f.id) ? 1 : 1.6);
-  const first = pick(pool, weight, rng).id;
+  const person = nextPerson(s, rng);
+  // Regulars often have the dish you worked out for them.
+  const usual = REGULARS[person].dish;
+  const first = isKnown(s, usual) && !taken.has(usual) && effort(usual) <= max && rng() < 0.4 ? usual : pick(pool, weight, rng).id;
   const items = [first];
   const most = seat === 0 || s.level < 3 ? 1 : seat % 2 === 1 || s.level < 8 ? 2 : 3;
   while (items.length < most && rng() < 0.6) {
@@ -211,10 +256,6 @@ function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): 
     items.push(pick(more, weight, rng).id);
   }
   s.recent = [...s.recent, ...items].slice(-10);
-  // Never the same face twice in the room.
-  const faces = new Set(s.orders.map(o => o.person));
-  let person = Math.floor(rng() * PEOPLE);
-  while (faces.has(person)) person = (person + 1) % PEOPLE;
   return { uid: s.nextUid++, person, items };
 }
 export const PEOPLE = 16;
@@ -226,8 +267,12 @@ export function fillOrders(s: GameState, rng: Rng) {
 
 export function orderReward(order: Order): { coins: number; xp: number } {
   const total = order.items.reduce((n, i) => n + effort(i), 0);
-  return { coins: 5 + Math.round(total * 1.3) + (order.items.length - 1) * 3, xp: 4 + total };
+  const special = order.items.reduce((n, i) => n + (ITEMS[i].secret ? effort(i) : 0), 0);
+  return { coins: 5 + Math.round(total * 1.3 + special * 0.7) + (order.items.length - 1) * 3, xp: 4 + total };
 }
+
+/** Times someone is served before they ask for their secret dish. */
+export const VISITS_TO_ASK = 3;
 
 export const xpForNext = (level: number) => 22 + 12 * Math.min(level, 25);
 
@@ -269,6 +314,15 @@ export function serve(state: GameState, uid: number, rng: Rng = Math.random): Re
     const coins = 20 + s.level * 5;
     s.coins += coins;
     events.push({ t: "level", level: s.level, unlocked, coins });
+  }
+  s.visits[order.person] = (s.visits[order.person] ?? 0) + 1;
+  // One newcomer at a time, whoever has been in most; never a dish that cannot be made yet.
+  const asks = REGULARS.map((_, i) => i)
+    .filter(i => !s.secrets[i] && (s.visits[i] ?? 0) >= VISITS_TO_ASK && unlockLevel(REGULARS[i].dish) <= s.level)
+    .sort((a, b) => s.visits[b] - s.visits[a])[0];
+  if (asks !== undefined) {
+    s.secrets[asks] = { step: 0, tries: [], hints: [] };
+    events.push({ t: "regular", person: asks });
   }
   s.orders.splice(seat, 1);
   s.orders.splice(seat, 0, makeOrder(s, seat, rng, order.items));
@@ -324,8 +378,8 @@ export function dropKind(s: GameState, from: number, to: number): DropKind {
   if (ITEMS[a.id].kind === "food") {
     if (ITEMS[b.id].kind === "device") {
       const contents = b.cook ? [] : b.hold ?? [];
-      if (deviceMatches(b.id, [...contents, a.id]).length) return "insert";
-    } else if (handRecipe(a.id, b.id)) return "combine";
+      if (deviceMatches(b.id, [...contents, a.id], id => isKnown(s, id)).length) return "insert";
+    } else if (handRecipe(a.id, b.id, id => isKnown(s, id))) return "combine";
   }
   return "swap";
 }
@@ -342,7 +396,7 @@ export function drop(state: GameState, from: number, to: number): Result {
     s.board[from] = b;
     events.push({ t: "move" });
   } else if (kind === "merge" || kind === "combine") {
-    const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id)!.out;
+    const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, x => isKnown(s, x))!.out;
     const piece = make(s, id);
     s.board[from] = null;
     s.board[to] = piece;
@@ -359,7 +413,7 @@ export function drop(state: GameState, from: number, to: number): Result {
     const device = s.board[to]!;
     device.hold = [...(device.hold ?? []), a.id];
     events.push({ t: "insert", at: to, id: a.id });
-    const match = deviceMatches(device.id, device.hold).find(r => r.inputs.length === device.hold!.length);
+    const match = deviceMatches(device.id, device.hold, id => isKnown(s, id)).find(r => r.inputs.length === device.hold!.length);
     if (match) {
       device.hold = [];
       device.cook = match.out;
@@ -532,4 +586,63 @@ export function findHint(s: GameState): number[] | null {
     at.set(p.id, i);
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// The test kitchen: working out a regular's secret dish
+// ---------------------------------------------------------------------------
+
+/** What the player has to find for a step: its ingredients, leaving out what the step before made. */
+export function stepNeeds(person: number, step: number): { foods: string[]; via: string } {
+  const r = REGULARS[person].steps[step];
+  return { foods: r.inputs.filter(i => ITEMS[i].secret === undefined), via: r.via };
+}
+
+/** Everything that could go in: any food the kitchen can make, except parts of secret dishes. */
+export function pantryFor(s: GameState): string[] {
+  return FOODS.filter(f => !f.secret && unlockLevel(f.id) <= s.level).map(f => f.id);
+}
+
+/** Foods the player can be sure about: in a try where nothing belonged anywhere. */
+export function ruledOut(secret: Secret): Set<string> {
+  return new Set(secret.tries.filter(t => !t.right && !t.elsewhere).flatMap(t => t.foods));
+}
+
+/** Try some foods cooked one way. Nothing is used up; the regular says how close it was. */
+export function experiment(state: GameState, person: number, foods: string[], via: string): Result {
+  const secret = state.secrets[person];
+  if (!secret || secret.step >= REGULARS[person].steps.length || !foods.length || new Set(foods).size !== foods.length) return none(state, { t: "nope" });
+  const s = clone(state);
+  const mine = s.secrets[person];
+  const step = mine.step;
+  const need = stepNeeds(person, step);
+  const other = REGULARS[person].steps.flatMap((_, i) => (i === step || i < step ? [] : stepNeeds(person, i).foods));
+  const right = foods.filter(f => need.foods.includes(f));
+  const missing = need.foods.filter(f => !foods.includes(f));
+  const rest = foods.filter(f => !right.includes(f));
+  const elsewhere = rest.filter(f => other.includes(f));
+  const close = rest.filter(f => !elsewhere.includes(f) && missing.some(m => related(f, m)));
+  const viaRight = via === need.via;
+  mine.tries.unshift({ step, foods: [...foods], via, right: right.length, elsewhere: elsewhere.length, close: close.length, viaRight });
+  const solved = viaRight && !missing.length && !rest.length;
+  if (!solved) return none(s, { t: "tried", right: false });
+  mine.step += 1;
+  mine.hints = [];
+  const done = mine.step >= REGULARS[person].steps.length;
+  const coins = done ? 60 + effort(REGULARS[person].dish) * 4 : 0;
+  s.coins += coins;
+  return none(s, { t: "solved", person, step, done, coins });
+}
+
+/** Reveal one more thing about the current step. Free; the cooking method comes last. */
+export function askHint(state: GameState, person: number, rng: Rng = Math.random): Result {
+  const secret = state.secrets[person];
+  if (!secret || secret.step >= REGULARS[person].steps.length) return none(state);
+  const need = stepNeeds(person, secret.step);
+  const left = need.foods.filter(f => !secret.hints.includes(f));
+  const next = left.length ? left[Math.floor(rng() * left.length)] : secret.hints.includes(need.via) ? null : need.via;
+  if (!next) return none(state);
+  const s = clone(state);
+  s.secrets[person].hints.push(next);
+  return none(s, { t: "move" });
 }

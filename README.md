@@ -17,6 +17,13 @@ and nothing to buy.
 - Nothing can get stuck: binning can be undone, equipment cannot be binned, and food in storage counts for orders.
 - Settings has separate sound and music switches, **Check for update**, and a hold-for-two-seconds start over.
 
+## Regulars
+
+Serve someone three times and they ask for a dish of their own, showing only its name and picture. The player works
+out both steps by experiment in the test kitchen: tries are free, the regular says how close each one was, and hints
+are free too. Once solved, the dish joins the menu. The recipes are at the bottom of the dish list in `content.ts`
+(spoilers).
+
 ## Layout
 
 Same pnpm workspace shape as the other games. The game lives in `artifacts/corner-bistro`.

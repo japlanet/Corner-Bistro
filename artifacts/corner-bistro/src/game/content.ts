@@ -11,6 +11,8 @@ export interface ItemDef {
   tier?: number;
   /** Can a customer order it? */
   serve: boolean;
+  /** Part of a regular's secret dish: whose, and which step makes it. Hidden until that step is worked out. */
+  secret?: { person: number; step: number };
 }
 
 export interface ChainDef {
@@ -198,6 +200,49 @@ dish("sundae", "Sundae", "hand", ["vanilla", "cream"]);
 dish("bananasplit", "Banana split", "hand", ["vanilla", "fruit4"]);
 
 // ---------------------------------------------------------------------------
+// Regulars' secret dishes. SPOILERS BELOW.
+//
+// The player sees only the name and picture of the finished dish and works out
+// two steps by experiment. The first makes something new; the second always
+// includes it. Once solved, both are ordinary recipes.
+// ---------------------------------------------------------------------------
+
+export interface Regular {
+  name: string;
+  dish: string;
+  steps: [Recipe, Recipe];
+}
+export const REGULARS: Regular[] = [];
+
+function regular(name: string, dishId: string, dishName: string, [prep, via1, in1]: [string, string, string[]], [via2, in2]: [string, string[]]) {
+  const person = REGULARS.length;
+  const first = `${dishId}-prep`;
+  dish(first, prep, via1, in1, false);
+  dish(dishId, dishName, via2, [first, ...in2]);
+  ITEMS[first].secret = { person, step: 0 };
+  ITEMS[dishId].secret = { person, step: 1 };
+  REGULARS.push({ name, dish: dishId, steps: [RECIPES[RECIPES.length - 2], RECIPES[RECIPES.length - 1]] });
+}
+
+// In the order of the faces in ../art/people.ts.
+regular("Rosie", "bakedcod", "Baked cod with carrots", ["Glazed carrots", "d-pan", ["root3", "milk3", "sweet3"]], ["d-oven", ["fish3", "root2"]]);
+regular("Amara", "tealoaf", "Golden tea loaf", ["Sweet tea", "hand", ["tea3", "sweet2"]], ["d-oven", ["flour2", "egg2"]]);
+regular("Theo", "wakeup", "Wake-up muffins", ["Coffee chocolate", "hand", ["espresso", "sweet4"]], ["d-oven", ["flour2", "milk1"]]);
+regular("Margaret", "oniontart", "Cheese and onion tart", ["Golden onions", "d-pan", ["root2", "milk3"]], ["d-oven", ["flour2", "milk4"]]);
+regular("Leila", "stuffedpeppers", "Stuffed peppers", ["Savoury filling", "d-pan", ["root2", "salad4"]], ["d-oven", ["salad5", "milk4"]]);
+regular("Marcus", "steaksandwich", "Steakhouse sandwich", ["Sticky onions", "d-pan", ["root2", "sweet3"]], ["d-board", ["bread", "steak"]]);
+regular("Walter", "cottagepie", "Cottage pie", ["Buttery mash", "d-pot", ["root4", "milk3", "milk1"]], ["d-oven", ["meat3", "root3"]]);
+regular("Sofia", "seafoodpasta", "Fisherman's pasta", ["Seafood sauce", "d-pan", ["fish2", "salad4", "milk3"]], ["d-pot", ["pasta", "fish1"]]);
+regular("Desmond", "pumpkinloaf", "Pumpkin loaf", ["Sweet pumpkin", "d-pot", ["root5", "sweet2"]], ["d-oven", ["flour2", "milk3"]]);
+regular("Freya", "cheesecake", "Strawberry cheesecake", ["Biscuit base", "d-board", ["cookie", "milk3"]], ["d-freezer", ["milk4", "jam"]]);
+regular("Diego", "tacos", "Crispy beef tacos", ["Corn tortillas", "d-board", ["corn1", "flour2"]], ["d-fryer", ["patty", "salad4"]]);
+regular("Nia", "teasalmon", "Tea-smoked salmon", ["Smoking mix", "hand", ["tea1", "sweet1"]], ["d-oven", ["fish4", "salad3"]]);
+regular("Dorothy", "breadpudding", "Bread and butter pudding", ["Buttered bread", "hand", ["bread", "milk3"]], ["d-oven", ["egg2", "sweet1"]]);
+regular("Hassan", "shakshuka", "Shakshuka", ["Pepper sauce", "d-pan", ["salad4", "salad5"]], ["d-pan", ["egg3", "bread"]]);
+regular("Priya", "crepes", "Banana crêpes", ["Lacy crêpes", "d-pan", ["flour2", "milk2"]], ["d-pan", ["fruit4", "caramel"]]);
+regular("Callum", "sausagerolls", "Sausage rolls", ["Unbaked sausage rolls", "hand", ["meat2", "flour4"]], ["d-oven", ["egg1", "root2"]]);
+
+// ---------------------------------------------------------------------------
 // Derived facts
 // ---------------------------------------------------------------------------
 
@@ -231,17 +276,26 @@ export function nextInChain(id: string): string | null {
   return def?.chain ? CHAINS[def.chain].items[def.tier!] ?? null : null;
 }
 
-export function handRecipe(a: string, b: string): Recipe | null {
-  return RECIPES.find(r => r.via === "hand" && ((r.inputs[0] === a && r.inputs[1] === b) || (r.inputs[0] === b && r.inputs[1] === a))) ?? null;
+/** Says whether a recipe is known: everything is, except secret dishes not worked out yet. */
+export type Knows = (id: string) => boolean;
+
+export function handRecipe(a: string, b: string, knows: Knows): Recipe | null {
+  return RECIPES.find(r => r.via === "hand" && ((r.inputs[0] === a && r.inputs[1] === b) || (r.inputs[0] === b && r.inputs[1] === a)) && knows(r.out)) ?? null;
 }
 
-/** Recipes on this device that these contents could still become. */
-export function deviceMatches(device: string, contents: string[]): Recipe[] {
-  return RECIPES.filter(r => r.via === device && contents.every(c => r.inputs.includes(c)) && new Set(contents).size === contents.length);
+/** Known recipes on this device that these contents could still become. */
+export function deviceMatches(device: string, contents: string[], knows: Knows): Recipe[] {
+  return RECIPES.filter(r => r.via === device && contents.every(c => r.inputs.includes(c)) && new Set(contents).size === contents.length && knows(r.out));
 }
 
-export function usedIn(id: string): Recipe[] {
-  return RECIPES.filter(r => r.inputs.includes(id));
+export function usedIn(id: string, knows: Knows): Recipe[] {
+  return RECIPES.filter(r => r.inputs.includes(id) && knows(r.out));
+}
+
+/** Close relatives: steps of one merge chain, or a food and something made directly from it. */
+export function related(a: string, b: string): boolean {
+  const chain = ITEMS[a].chain;
+  return (!!chain && chain === ITEMS[b].chain) || !!RECIPE_FOR[a]?.inputs.includes(b) || !!RECIPE_FOR[b]?.inputs.includes(a);
 }
 
 export const FOODS = Object.values(ITEMS).filter(i => i.kind === "food");
