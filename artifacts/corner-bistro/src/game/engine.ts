@@ -17,6 +17,8 @@ export interface Piece {
   /** Unique, so the screen can animate a piece as it moves. */
   uid: number;
   id: string;
+  /** Board puzzles only: 1 frozen, 2 hidden. */
+  ice?: 1 | 2;
   /** Devices: what has been put in so far. */
   hold?: string[];
   /** Devices: what is cooking (or done and waiting for a free square). */
@@ -58,6 +60,10 @@ export interface GameState {
   visits: Record<number, number>;
   /** Regulars who have asked for their secret dish. */
   secrets: Record<number, Secret>;
+  /** Board puzzles by level: solved ones, and any left half done. */
+  puzzles: Record<number, { done?: boolean; board?: (Piece | null)[]; past?: (Piece | null)[][] }>;
+  /** Highest level whose puzzle the player has been shown. */
+  puzzleSeen: number;
   /** New orders until the next riddle. */
   riddleIn: number;
   nextUid: number;
@@ -98,6 +104,7 @@ export type GameEvent =
   | { t: "serve"; coins: number; xp: number; order: number }
   | { t: "level"; level: number; unlocked: string[]; coins: number }
   | { t: "buy" }
+  | { t: "thaw"; at: number }
   | { t: "regular"; person: number }
   | { t: "riddle"; person: number; dish: string; clues: string[]; fits: boolean[]; coins: number; better: string[] }
   | { t: "tried"; right: boolean }
@@ -140,9 +147,10 @@ function discover(s: GameState, id: string, events: GameEvent[]) {
   }
 }
 
-/** Is this food's recipe known? Only unsolved parts of secret dishes are not. */
+/** Is this food's recipe known? Secret dishes and puzzle recipes are not, until solved. */
 export function isKnown(s: GameState, id: string): boolean {
   const secret = ITEMS[id].secret;
+  if (ITEMS[id].puzzle) return !!s.puzzles[ITEMS[id].puzzle]?.done;
   return !secret || (s.secrets[secret.person]?.step ?? 0) > secret.step;
 }
 
@@ -218,6 +226,8 @@ export function newGame(rng: Rng = Math.random): GameState {
     binned: null,
     visits: {},
     secrets: {},
+    puzzles: {},
+    puzzleSeen: 1,
     riddleIn: 1,
     nextUid: 1,
   };
@@ -289,7 +299,7 @@ export function fillOrders(s: GameState, rng: Rng) {
 
 export function orderReward(order: Order): { coins: number; xp: number } {
   const total = order.items.reduce((n, i) => n + effort(i), 0);
-  const special = order.items.reduce((n, i) => n + (ITEMS[i].secret ? effort(i) : 0), 0);
+  const special = order.items.reduce((n, i) => n + (ITEMS[i].secret || ITEMS[i].puzzle ? effort(i) : 0), 0);
   return { coins: 5 + Math.round(total * 1.3 + special * 0.7) + (order.items.length - 1) * 3, xp: 4 + total };
 }
 
@@ -644,7 +654,7 @@ export function stepNeeds(person: number, step: number): { foods: string[]; via:
 
 /** Everything that could go in: any food the kitchen can make, except parts of secret dishes. */
 export function pantryFor(s: GameState): string[] {
-  return FOODS.filter(f => !f.secret && unlockLevel(f.id) <= s.level).map(f => f.id);
+  return FOODS.filter(f => !f.secret && !f.puzzle && unlockLevel(f.id) <= s.level).map(f => f.id);
 }
 
 /** Foods the player can be sure about: in a try where nothing belonged anywhere. */
@@ -689,4 +699,27 @@ export function askHint(state: GameState, person: number, rng: Rng = Math.random
   const s = clone(state);
   s.secrets[person].hints.push(next);
   return none(s, { t: "move" });
+}
+
+// ---------------------------------------------------------------------------
+// Board puzzles: what the main game keeps of them. The puzzles themselves are in puzzles.ts.
+// ---------------------------------------------------------------------------
+
+export const puzzleReward = (level: number): number => 30 + level * 8;
+
+/** Remember where a puzzle was left and the steps that can be undone, or forget it to start afresh. */
+export function keepPuzzle(state: GameState, level: number, board: (Piece | null)[] | null, past: (Piece | null)[][] = []): Result {
+  const s = clone(state);
+  const { done } = s.puzzles[level] ?? {};
+  s.puzzles[level] = { ...(done ? { done } : {}), ...(board ? { board, past } : {}) };
+  return none(s);
+}
+
+/** The dish is made: its recipe is yours, with coins the first time. */
+export function winPuzzle(state: GameState, level: number): { state: GameState; coins: number } {
+  const s = clone(state);
+  const coins = s.puzzles[level]?.done ? 0 : puzzleReward(level);
+  s.puzzles[level] = { done: true };
+  s.coins += coins;
+  return { state: s, coins };
 }

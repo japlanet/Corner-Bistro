@@ -8,6 +8,8 @@ import { Tray } from "./components/Tray";
 import { Book, ItemSheet, LevelUp, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
 import type { BookTab } from "./components/Sheets";
 import { RegularCard, TestKitchen } from "./components/Regulars";
+import { PuzzleScreen } from "./components/Puzzles";
+import { PUZZLES } from "./game/puzzles";
 import { RiddleCard, RiddleSheet } from "./components/Riddles";
 import { ITEMS, REGULARS } from "./game/content";
 import * as E from "./game/engine";
@@ -17,6 +19,7 @@ import { SAVE_KEY, parseSave } from "./game/save";
 export type Sheet =
   | { name: "shop" | "settings" | "storage" }
   | { name: "book"; tab: BookTab }
+  | { name: "puzzle"; level: number }
   | { name: "kitchen"; person: number; back?: Sheet }
   | { name: "item"; id: string; back?: Sheet }
   | { name: "order"; uid: number; pick?: string };
@@ -24,7 +27,7 @@ export type Sheet =
 export interface Fx {
   key: number;
   at: number;
-  kind: "spark" | "combine";
+  kind: "spark" | "combine" | "thaw";
 }
 interface Toast {
   key: number;
@@ -183,7 +186,7 @@ export default function App() {
           case "level":
             audio.playLevel();
             if (ev.unlocked.length) setLevel(ev);
-            else say(`Level ${ev.level}! +${ev.coins} coins`, "coin");
+            else say(PUZZLES.some(p => p.level === ev.level) ? `Level ${ev.level}! New puzzle in the book` : `Level ${ev.level}! +${ev.coins} coins`, "coin");
             break;
         }
       }
@@ -278,6 +281,17 @@ export default function App() {
     audio.playTick();
     setSheet(s => ({ name: "kitchen", person, back: s?.name === "book" ? s : undefined }));
   };
+  const openPuzzle = (level: number) => {
+    audio.playTick();
+    setSheet({ name: "puzzle", level });
+  };
+  const nextPuzzle = PUZZLES.find(p => p.level <= state.level && !state.puzzles[p.level]?.done);
+  const newBoard = PUZZLES.some(p => p.level > state.puzzleSeen && p.level <= state.level);
+  const kindOf = useCallback((from: number, to: number) => E.dropKind(state, from, to), [state]);
+  const showTab = (tab: BookTab) => {
+    if (tab === "puzzles" && live.current.puzzleSeen < live.current.level) act({ state: { ...live.current, puzzleSeen: live.current.level }, events: [] });
+    setSheet({ name: "book", tab });
+  };
   const puzzle = Object.values(state.secrets).some(x => x.step < 2 && !x.tries.length);
   const close = useCallback(() => setSheet(s => ((s?.name === "item" || s?.name === "kitchen") && s.back ? s.back : null)), []);
   const order = sheet?.name === "order" ? state.orders.find(o => o.uid === sheet.uid) : undefined;
@@ -298,7 +312,7 @@ export default function App() {
           <b>{state.coins}</b>
         </div>
         <button className={"round" + (canAfford ? " dot" : "")} onClick={() => open("shop")} aria-label="Kitchen upgrades"><Art id="shop" /></button>
-        <button className={"round" + (puzzle ? " dot" : "")} onClick={() => { open("book"); if (puzzle) setSheet({ name: "book", tab: "regulars" }); }} aria-label="Recipe book"><Art id="book" /></button>
+        <button className={"round" + (puzzle || newBoard ? " dot" : "")} onClick={() => { open("book"); if (puzzle) showTab("regulars"); else if (newBoard) showTab("puzzles"); }} aria-label="Recipe book"><Art id="book" /></button>
         <button className="round" onClick={() => open("settings")} aria-label="Settings"><Art id="gear" /></button>
       </header>
 
@@ -313,7 +327,7 @@ export default function App() {
       />
       </div>
 
-      <Board ref={board} state={state} selected={selected} wanted={wanted} fx={fx} hint={hint} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
+      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} fx={fx} hint={hint} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
 
       <Tray
         state={state}
@@ -341,7 +355,22 @@ export default function App() {
       )}
 
       {sheet?.name === "shop" && <Shop state={state} onClose={close} onBuy={key => act(E.buy(live.current, key))} />}
-      {sheet?.name === "book" && <Book state={state} tab={sheet.tab} onTab={tab => { audio.playTick(); setSheet({ name: "book", tab }); }} onClose={close} onItem={openItem} onRegular={openKitchen} />}
+      {sheet?.name === "book" && <Book state={state} tab={sheet.tab} onTab={tab => { audio.playTick(); showTab(tab); }} onPuzzle={openPuzzle} onClose={close} onItem={openItem} onRegular={openKitchen} />}
+      {sheet?.name === "puzzle" && (
+        <PuzzleScreen
+          key={sheet.level}
+          level={sheet.level}
+          state={state}
+          onKeep={(b, past) => act(E.keepPuzzle(live.current, sheet.level, b, past))}
+          onWin={() => {
+            const r = E.winPuzzle(live.current, sheet.level);
+            act({ state: r.state, events: [] });
+            return r.coins;
+          }}
+          onNext={nextPuzzle && nextPuzzle.level !== sheet.level ? () => openPuzzle(nextPuzzle.level) : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sheet?.name === "kitchen" && state.secrets[sheet.person] && (
         <TestKitchen
           key={sheet.person}
@@ -434,7 +463,7 @@ export default function App() {
           }}
         />
       )}
-      {level && !verdict && <LevelUp event={level} onClose={() => setLevel(null)} />}
+      {level && !verdict && <LevelUp event={level} onPuzzle={PUZZLES.some(p => p.level === level.level) ? () => { act({ state: { ...live.current, puzzleSeen: level.level }, events: [] }); openPuzzle(level.level); setLevel(null); } : undefined} onClose={() => setLevel(null)} />}
     </div>
   );
 }

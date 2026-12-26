@@ -32,6 +32,14 @@ contents and cooking methods are read from the recipes; taste, warmth and textur
 could go either way always counts as fitting. When adding a dish, add it to the lists for `warm`/`cold` and
 `sweet`/`savoury`; the tests fail if it is missing.
 
+## Board puzzles
+
+From level 2 every level opens one small puzzle in the recipe book: fixed pieces, no generators, one dish to make,
+and its recipe as the prize. Frozen pieces thaw when a match is dropped on them, which reveals hidden pieces beside
+them. `tools/make-puzzles.mjs` builds the boards backwards from the dish and keeps ones where careless merging
+rarely wins; `src/game/puzzles.ts` has the rules and the solver behind the hints. To change a prize, edit its
+`prize(...)` line in `content.ts` and run the tool again.
+
 ## Layout
 
 Same pnpm workspace shape as the other games. The game lives in `artifacts/corner-bistro`.

@@ -1,0 +1,22 @@
+// Written by tools/make-puzzles.mjs. "." empty, "x" loose, "*x" frozen, "?x" hidden.
+export const PUZZLE_DATA: [level: number, cols: number, cells: string][] = [
+  [2, 5, "d-oven . *sweet1 ?flour1 *sweet1 . . . sweet1 . . . . flour1 . sweet1 . . . . . *sweet3 . . ."],
+  [3, 5, ". . . . . . . . . sweet1 . *milk3 . . . ?flour1 *milk2 . . milk1 ?sweet1 *milk1 d-oven flour1 ."],
+  [4, 5, ". . *milk1 *flour2 *flour1 . . *flour3 d-oven ?milk2 milk1 . . . ?milk2 . . . . *friedegg . d-pan flour1 milk1 . . milk1 . . ."],
+  [5, 5, ". . milk1 . . . *root3 . . d-oven . . milk1 milk1 . . ?root3 . ?milk1 . ?milk1 *milk1 *milk1 ?root2 . milk1 root2 . . ."],
+  [6, 6, "*salad1 ?milk1 ?milk2 . . . ?salad1 ?milk2 ?milk1 *milk1 . . milk1 . . . . . . . salad1 . salad1 . *salad3 . . milk1 d-board . . . . . . ."],
+  [7, 6, ". ?milk1 . flour2 flour2 root1 . ?milk1 . milk1 milk1 . *flour2 *milk1 milk1 . . . flour1 *milk1 . . . d-oven . *root1 . . . . . . . . d-pot milk1"],
+  [8, 6, ". flour1 . . milk2 . . . milk1 ?salad1 . salad1 . . . *flour1 *milk2 . . . d-oven *milk2 ?salad3 . . . . ?milk1 ?flour2 . . milk1 . ?salad2 d-board ."],
+  [9, 6, "d-board . *egg2 ?flour1 . . egg1 meat1 . . . . . . d-pot . *meat2 . . ?meat1 *flour1 ?egg1 . . . . *flour2 . . . . . . . flour1 ."],
+  [10, 6, ". . . . . . *meat1 *fish2 . . . fish1 ?fish1 ?fish1 ?meat2 meat1 . . *fish1 *fish3 ?fish3 ?meat3 . . fish1 *fish3 . . . . . . fish1 . d-grill ."],
+  [11, 6, ". . . . . . . root1 . milk1 . . d-oven . . . fish1 flour1 milk1 . *milk1 ?fish1 . . ?root2 *root1 ?fish1 . . . ?fish3 ?flour1 *milk1 ?root2 . fish1"],
+  [12, 6, "*flour1 *milk1 . . milk1 . . . . d-fryer . . . . . flour1 sweet1 . d-pot . . sweet1 . . . . . . . milk1 . *milk3 . . ?milk1 . . *sweet3 ?sweet1 *milk1 ?flour2 ."],
+  [13, 6, "egg1 meat1 d-grill flour3 . . . . . milk1 flour1 d-pan . d-oven . . meat1 . . . . *milk2 . . . . . ?milk2 . . flour1 milk1 . *meat2 ?meat1 . milk1 *milk1 ?milk1 ?flour2 *milk1 ?meat3"],
+  [14, 6, ". ?egg1 *fruit1 *milk1 *fruit2 egg3 . *egg2 ?flour1 ?milk1 . . . . *egg3 ?fruit3 . . . milk1 . . . . . . d-oven . . . . . . fruit1 egg1 . flour1 milk1 . . . ."],
+  [15, 6, ". . . fruit1 fruit1 . . ?fruit2 ?fruit1 ?fruit1 . *fruit1 . ?fruit1 *fruit1 . . . *fruit3 *fruit1 ?fruit2 fruit1 . fruit1 fruit1 . ?fruit1 . d-blender . fruit1 . . . . . . . fruit2 . fruit1 ."],
+  [16, 6, ". ?sweet2 ?sweet2 . sweet1 . . ?sweet2 *sweet1 *sweet1 . . . . *sweet2 sweet1 ?sweet3 . . . corn1 d-popper ?sweet1 *sweet1 . . . . sweet1 ?sweet2 . . . . . . . . . . . ."],
+  [17, 6, "egg1 . . . . . d-fryer . . corn1 . . *egg2 . . . egg1 . . . . *corn2 . . . . *flour1 . ?egg1 *flour2 . . ?corn1 . *egg3 ?egg1 . . flour1 . . ?egg1"],
+  [18, 6, "d-freezer . fruit1 . . milk1 . . . . ?sweet1 *fruit1 . . *milk2 ?milk3 ?fruit2 *sweet1 . sweet1 . *milk1 . ?milk1 . . sweet1 . . . . . . . . . . . . . . ."],
+  [19, 6, ". milk1 . . . sweet1 . d-freezer . . flour1 . . . . sweet1 . . . egg1 . ?flour3 . *flour3 . . . *flour1 ?sweet1 ?egg1 . . . . *sweet1 ?sweet3 . . d-oven . ?milk1 *milk2"],
+  [20, 6, "?sweet2 *flour1 ?sweet2 *sweet1 *sweet1 *flour2 sweet1 ?egg1 ?sweet2 egg1 . . . *sweet2 ?milk1 sweet1 . . d-blender . sweet1 . . milk1 . flour1 sweet1 . milk1 . sweet1 . sweet1 . . milk1 d-oven . . . d-freezer ."],
+];

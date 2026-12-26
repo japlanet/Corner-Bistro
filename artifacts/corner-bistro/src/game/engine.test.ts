@@ -6,6 +6,8 @@ import type { GameState, Result, Rng } from "./engine.ts";
 import { parseSave } from "./save.ts";
 import { readFileSync } from "node:fs";
 import { ART_IDS } from "../art/art.ts";
+import * as P from "./puzzles.ts";
+import { PUZZLES } from "./puzzles.ts";
 import { CLUES, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
@@ -208,6 +210,8 @@ test("every order from the first level to well past the last unlock can be fille
           s = E.experiment(s, Number(i), need.foods, need.via).state;
           assert.equal(s.secrets[Number(i)].step, step + 1);
         }
+      // Win each level's puzzle, so its dish is ordered too.
+      for (const q of PUZZLES) if (q.level <= s.level && !s.puzzles[q.level]?.done) s = E.winPuzzle(s, q.level).state;
       const wish = E.upgrades(s).find(u => u.cost <= s.coins);
       if (wish && rng() < 0.5) s = E.buy(s, wish.key, rng).state;
       // Clear leftovers now and then, as a player would.
@@ -323,6 +327,93 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
   assert.deepEqual(Object.keys(CLUES).filter(c => !said.has(c)), [], "clues never used");
   console.log(`riddles: ${total - failed} written, ${failed} passed over, answers per riddle ${(answers.reduce((a, b) => a + b) / answers.length).toFixed(1)}`);
   assert.ok(failed / total < 0.25);
+});
+
+test("board puzzles: one for each level, always solvable, played by the real rules", () => {
+  assert.deepEqual(PUZZLES.map(p => p.level), Array.from({ length: PUZZLES.length }, (_, i) => i + 2));
+  for (const p of PUZZLES) {
+    assert.ok(unlockLevel(p.dish) <= p.level && ITEMS[p.dish].puzzle === p.level, p.dish);
+    let board = P.layOut(p);
+    const frozen = board.filter(b => b?.ice).length;
+    assert.ok(frozen >= 3 && board.some(b => b?.ice === 2), `${p.dish} has too little ice`);
+    // Frozen and hidden pieces cannot be picked up; hidden ones cannot be used at all.
+    board.forEach((b, i) => {
+      if (b?.ice) board.forEach((_, j) => assert.equal(P.puzzleDropKind(p, board, i, j), "none"));
+      if (b?.ice === 2) board.forEach((_, j) => assert.equal(P.puzzleDropKind(p, board, j, i), "none"));
+    });
+    // Follow hints from start to finish with real drags.
+    let solved = false;
+    for (let n = 0; n < 60 && !solved; n++) {
+      const answer = P.solve(p, board);
+      assert.ok(Array.isArray(answer) && answer.length, `${p.dish} stuck after ${n} steps`);
+      const step = answer[0];
+      const { squares, takeOut } = P.hintFor(board, step);
+      assert.equal(takeOut, undefined);
+      const drags = step.via === "hand" ? [step.at === undefined ? [squares[0], squares[1]] : [squares[1], squares[0]]] : squares.slice(0, -1).map(x => [x, squares.at(-1)!]);
+      for (const [from, to] of drags) {
+        const r = P.puzzleDrop(p, board, from, to);
+        assert.ok(!r.events.some(e => e.t === "nope" || e.t === "move"), `${p.dish}: hint did nothing`);
+        board = r.board;
+        solved = r.solved;
+        const ids = board.filter(b => b).map(b => b!.uid);
+        assert.equal(new Set(ids).size, ids.length);
+      }
+    }
+    assert.ok(solved);
+  }
+  // Winning teaches the recipe once; a puzzle left half done survives saving.
+  let s = E.newGame(seeded(3));
+  assert.ok(!E.isKnown(s, PUZZLES[0].dish));
+  s = E.keepPuzzle(s, 2, P.layOut(PUZZLES[0]), [P.layOut(PUZZLES[0])]).state;
+  assert.deepEqual(parseSave(JSON.stringify(s))!.puzzles, s.puzzles);
+  const first = E.winPuzzle(s, 2);
+  assert.ok(first.coins > 0 && E.isKnown(first.state, PUZZLES[0].dish));
+  assert.equal(E.winPuzzle(first.state, 2).coins, 0);
+});
+
+test("puzzle hints always give a move that works, however the board was left", () => {
+  const rng = seeded(11);
+  let takeOuts = 0, checked = 0;
+  for (const p of PUZZLES) {
+    for (let game = 0; game < 25; game++) {
+      let board = P.layOut(p);
+      // Fiddle: any useful-looking drops, right or wrong, including food left in devices.
+      for (let n = Math.floor(rng() * 9); n > 0; n--) {
+        const drops = board.flatMap((a, i) => (a ? board.flatMap((_, j) => (["merge", "combine", "insert"].includes(P.puzzleDropKind(p, board, i, j)) ? [[i, j]] : [])) : []));
+        if (!drops.length) break;
+        const [i, j] = drops[Math.floor(rng() * drops.length)];
+        const r = P.puzzleDrop(p, board, i, j);
+        if (r.solved) break;
+        board = r.board;
+      }
+      if (!Array.isArray(P.solve(p, board))) continue;
+      // From there, doing only what hints say must finish it.
+      let solved = false;
+      for (let n = 0; n < 80 && !solved; n++) {
+        const answer = P.solve(p, board);
+        assert.ok(Array.isArray(answer) && answer.length, `${p.dish}: a hint led to a dead end`);
+        const { squares, takeOut } = P.hintFor(board, answer[0]);
+        checked++;
+        if (takeOut !== undefined) {
+          takeOuts++;
+          assert.ok(board[takeOut]!.hold!.length);
+          const food = (b: P.PuzzleBoard) => b.reduce((sum, x) => sum + (x ? 1 + (x.hold?.length ?? 0) : 0), 0);
+          const before = food(board);
+          board = P.puzzleEmpty(p, board, takeOut).board;
+          assert.equal(food(board), before);
+          continue;
+        }
+        const target = answer[0].at === undefined ? squares.at(-1)! : squares[0];
+        const from = squares.find(x => x !== target)!;
+        assert.ok(["merge", "combine", "insert"].includes(P.puzzleDropKind(p, board, from, target)), `${p.dish}: hint does nothing`);
+        const r = P.puzzleDrop(p, board, from, target);
+        board = r.board;
+        solved = r.solved;
+      }
+      assert.ok(solved, p.dish);
+    }
+  }
+  assert.ok(takeOuts > 20 && checked > 1000, `${takeOuts} of ${checked}`);
 });
 
 test("damaged saves are refused, not half-loaded", () => {

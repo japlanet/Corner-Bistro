@@ -6,6 +6,7 @@ import type { GameEvent, GameState, Order } from "../game/engine";
 import { buildLabel, checkForUpdate } from "../update";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
+import { PuzzleList } from "./Puzzles";
 import { RegularsList } from "./Regulars";
 
 function Tile({ id, onItem, got, label = true }: { id: string; onItem: (id: string) => void; got?: boolean; label?: boolean }) {
@@ -153,9 +154,9 @@ export function Shop({ state, onClose, onBuy }: { state: GameState; onClose: () 
   );
 }
 
-export type BookTab = "dishes" | "ingredients" | "regulars";
+export type BookTab = "dishes" | "ingredients" | "regulars" | "puzzles";
 
-export function Book({ state, tab, onTab, onClose, onItem, onRegular }: { state: GameState; tab: BookTab; onTab: (tab: BookTab) => void; onClose: () => void; onItem: (id: string) => void; onRegular: (person: number) => void }) {
+export function Book({ state, tab, onTab, onClose, onItem, onRegular, onPuzzle }: { state: GameState; tab: BookTab; onTab: (tab: BookTab) => void; onClose: () => void; onItem: (id: string) => void; onRegular: (person: number) => void; onPuzzle: (level: number) => void }) {
   const seen = new Set(state.seen);
   const groups = tab === "ingredients"
     ? Object.values(CHAINS).map(c => ({ name: c.name, ids: c.items }))
@@ -166,8 +167,9 @@ export function Book({ state, tab, onTab, onClose, onItem, onRegular }: { state:
         <button className={tab === "dishes" ? "on" : ""} onClick={() => onTab("dishes")}>Dishes</button>
         <button className={tab === "ingredients" ? "on" : ""} onClick={() => onTab("ingredients")}>Ingredients</button>
         <button className={tab === "regulars" ? "on" : ""} onClick={() => onTab("regulars")}>Regulars</button>
+        <button className={tab === "puzzles" ? "on" : ""} onClick={() => onTab("puzzles")}>Puzzles</button>
       </div>
-      {tab === "regulars" ? <div><RegularsList state={state} onOpen={onRegular} /></div> : groups.map(g => (
+      {tab === "regulars" ? <div><RegularsList state={state} onOpen={onRegular} /></div> : tab === "puzzles" ? <div><PuzzleList state={state} onOpen={onPuzzle} /></div> : groups.map(g => (
         <div key={g.name}>
           <h3>{g.name}</h3>
           <div className="grid">
@@ -218,6 +220,7 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
         <li>Tap a customer to see the steps, or to serve them when their card turns green. Food in storage counts.</li>
         <li>People you serve often ask for a dish of their own. Work out its recipe in the recipe book, under Regulars.</li>
         <li>A customer with a question mark describes a craving. Choose the dish that fits best; there can be several right answers.</li>
+        <li>A board puzzle opens at each level, in the recipe book under Puzzles. Solving it earns a new recipe.</li>
       </ul>
       <p className="note centre">{props.state.served} {props.state.served === 1 ? "customer" : "customers"} served</p>
       <button className="wide" onClick={async () => { setMessage("Checking…"); setMessage(UPDATE[await checkForUpdate()]); }}>Check for update</button>
@@ -228,7 +231,7 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
   );
 }
 
-export function LevelUp({ event, onClose }: { event: Extract<GameEvent, { t: "level" }>; onClose: () => void }) {
+export function LevelUp({ event, onPuzzle, onClose }: { event: Extract<GameEvent, { t: "level" }>; onPuzzle?: () => void; onClose: () => void }) {
   return (
     <div className="shade centre" onClick={onClose}>
       <section className="panel card" role="dialog" aria-modal="true">
@@ -236,6 +239,7 @@ export function LevelUp({ event, onClose }: { event: Extract<GameEvent, { t: "le
         {event.unlocked.map(id => (
           <div key={id} className="unlock"><Art id={id} /><h2>{ITEMS[id].name}</h2><p>{ITEMS[id].kind === "gen" ? "Gives new ingredients" : "Cooks new dishes"}</p></div>
         ))}
+        {onPuzzle && <button className="wide" onClick={onPuzzle}>Try the new board puzzle</button>}
         <p className="gift"><Art id="coin" />+{event.coins}</p>
         <button className="wide go" onClick={onClose}>Back to the kitchen</button>
       </section>

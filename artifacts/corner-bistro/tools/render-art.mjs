@@ -19,6 +19,8 @@ const { person, PEOPLE_COUNT } = await import(path.join(ROOT, "src/art/people.ts
 
 const { scene, SCENE } = await import(path.join(ROOT, "src/art/scene.ts"));
 
+const { PUZZLE_DISHES } = await import(path.join(ROOT, "src/game/content.ts"));
+const PRIZES = Object.values(PUZZLE_DISHES);
 const jobs = Object.fromEntries(ART_IDS.map(id => [id, svg(id)]));
 for (let i = 0; i < PEOPLE_COUNT; i++) jobs[`face-${i}`] = person(i);
 
@@ -26,7 +28,7 @@ for (let i = 0; i < PEOPLE_COUNT; i++) jobs[`face-${i}`] = person(i);
 async function paint(jobs, ITEM_SIZE, scene, SCENE) {
   const NS = "http://www.w3.org/2000/svg";
   const INK = "#4a2c22";
-  const GRAINY = new Set("tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes".split(" "));
+  const GRAINY = new Set("syrupbiscuits shortbread loadedpotato fishpie toffeedoughnut baconburger lemontart fritters tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes".split(" "));
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const css = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -171,7 +173,7 @@ try {
     writeFileSync(faces, `<body style="margin:0;background:#e9c288;display:grid;grid-template-columns:repeat(6,210px)">${Object.keys(pics).filter(i => i.startsWith("face-")).map(i => `<img width=206 src="file://${dir}/${i}.webp">`).join("")}`);
     chrome(tmp, [`--screenshot=${outDir}/faces.png`, "--window-size=1260,650", "file://" + faces]);
     const specials = path.join(tmp, "specials.html");
-    writeFileSync(specials, `<body style="margin:0;background:#f7ead3;display:grid;grid-template-columns:repeat(8,155px);font:12px sans-serif;text-align:center">${Object.keys(pics).filter(i => pics[i + "-prep"] || i.endsWith("-prep")).map(i => `<div><img width=150 src="file://${dir}/${i}.webp"><br>${i}</div>`).join("")}`);
+    writeFileSync(specials, `<body style="margin:0;background:#f7ead3;display:grid;grid-template-columns:repeat(8,155px);font:12px sans-serif;text-align:center">${Object.keys(pics).filter(i => PRIZES.includes(i)).map(i => `<div><img width=150 src="file://${dir}/${i}.webp"><br>${i}</div>`).join("")}`);
     chrome(tmp, [`--screenshot=${outDir}/specials.png`, "--window-size=1240,680", "file://" + specials]);
     const ids = Object.keys(pics);
     for (let n = 0; n * 60 < ids.length; n++) {

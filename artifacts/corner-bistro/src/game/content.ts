@@ -13,6 +13,8 @@ export interface ItemDef {
   serve: boolean;
   /** Part of a regular's secret dish: whose, and which step makes it. Hidden until that step is worked out. */
   secret?: { person: number; step: number };
+  /** Won by solving this level's board puzzle, and unknown until then. */
+  puzzle?: number;
 }
 
 export interface ChainDef {
@@ -241,6 +243,36 @@ regular("Dorothy", "breadpudding", "Bread and butter pudding", ["Buttered bread"
 regular("Hassan", "shakshuka", "Shakshuka", ["Pepper sauce", "d-pan", ["salad4", "salad5"]], ["d-pan", ["egg3", "bread"]]);
 regular("Priya", "crepes", "Banana crêpes", ["Lacy crêpes", "d-pan", ["flour2", "milk2"]], ["d-pan", ["fruit4", "caramel"]]);
 regular("Callum", "sausagerolls", "Sausage rolls", ["Unbaked sausage rolls", "hand", ["meat2", "flour4"]], ["d-oven", ["egg1", "root2"]]);
+
+// ---------------------------------------------------------------------------
+// Recipes won in board puzzles, one for each level. See puzzles.ts.
+// ---------------------------------------------------------------------------
+
+export const PUZZLE_DISHES: Record<number, string> = {};
+function prize(level: number, id: string, name: string, via: string, inputs: string[]) {
+  dish(id, name, via, inputs);
+  ITEMS[id].puzzle = level;
+  PUZZLE_DISHES[level] = id;
+}
+prize(2, "syrupbiscuits", "Syrup biscuits", "d-oven", ["flour2", "sweet3"]);
+prize(3, "shortbread", "Shortbread", "d-oven", ["flour2", "milk3", "sweet2"]);
+prize(4, "croque", "Croque madame", "hand", ["grilledcheese", "friedegg"]);
+prize(5, "loadedpotato", "Loaded potato", "hand", ["bakedpotato", "milk4"]);
+prize(6, "caprese", "Caprese salad", "d-board", ["salad4", "milk4"]);
+prize(7, "onionsoup", "French onion soup", "d-pot", ["root2", "bread", "milk4"]);
+prize(8, "lasagne", "Lasagne", "d-oven", ["pasta", "salad4", "milk4"]);
+prize(9, "carbonara", "Carbonara", "d-pot", ["pasta", "meat2", "egg3"]);
+prize(10, "surfturf", "Surf and turf", "hand", ["steak", "grilledlobster"]);
+prize(11, "fishpie", "Fish pie", "d-oven", ["fish3", "milk3", "flour2", "root3"]);
+prize(12, "toffeedoughnut", "Toffee doughnut", "hand", ["doughnut", "caramel"]);
+prize(13, "baconburger", "Bacon cheeseburger", "hand", ["cheeseburger", "crispybacon"]);
+prize(14, "lemontart", "Lemon tart", "d-oven", ["fruit3", "flour2", "egg3", "milk3"]);
+prize(15, "tropical", "Tropical smoothie", "d-blender", ["fruit5", "fruit4"]);
+prize(16, "chocpopcorn", "Chocolate popcorn", "hand", ["popcorn", "sweet5"]);
+prize(17, "fritters", "Corn fritters", "d-fryer", ["corn3", "flour3", "egg3"]);
+prize(18, "lemonripple", "Lemon ripple ice cream", "d-freezer", ["fruit3", "sweet3", "milk2"]);
+prize(19, "alaska", "Baked Alaska", "d-oven", ["cake", "vanilla"]);
+prize(20, "browniesundae", "Grand chocolate sundae", "hand", ["sundae", "choccake"]);
 
 // ---------------------------------------------------------------------------
 // Derived facts

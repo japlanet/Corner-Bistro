@@ -45,7 +45,7 @@ const list = (yes: string, maybe = "") => {
   return (id: string): Fit => (y.has(id) ? true : m.has(id) ? "maybe" : false);
 };
 
-const drink = list("tea3 tea4 milk1 espresso hotchoc latte cappuccino mocha smoothie milkshake lemonade cooler icedcoffee icedtea", "tea5");
+const drink = list("tropical tea3 tea4 milk1 espresso hotchoc latte cappuccino mocha smoothie milkshake lemonade cooler icedcoffee icedtea", "tea5");
 const eat = (id: string): Fit => { const d = drink(id); return d === "maybe" ? d : !d; };
 
 export const CLUES: Record<string, Clue> = {
@@ -54,40 +54,40 @@ export const CLUES: Record<string, Clue> = {
   warm: {
     group: "heat", says: ["Something served hot.", "I'm chilly, so make it hot."],
     fit: list(
-      "tea3 tea4 espresso hotchoc latte cappuccino mocha friedegg pancakes syruppancakes omelette frenchtoast grilledcheese bakedpotato pizza tomatosoup vegsoup pumpkinsoup pomodoro mac mussels crispybacon sausages baconeggs fullbreakfast garlicprawns steak grilledsalmon grilledlobster skewers burger cheeseburger hotdog fries rings batteredfish fishchips steakfrites grilledcorn chowder berrypancakes bakedcod stuffedpeppers cottagepie seafoodpasta tacos shakshuka crepes",
-      "tea5 bread croissant choccroissant cookie muffin doughnut chocdoughnut cherrypie popcorn butterpopcorn caramelpopcorn oniontart steaksandwich teasalmon breadpudding sausagerolls wakeup tealoaf pumpkinloaf jamtoast"),
+      "croque loadedpotato onionsoup lasagne carbonara surfturf fishpie baconburger fritters tea3 tea4 espresso hotchoc latte cappuccino mocha friedegg pancakes syruppancakes omelette frenchtoast grilledcheese bakedpotato pizza tomatosoup vegsoup pumpkinsoup pomodoro mac mussels crispybacon sausages baconeggs fullbreakfast garlicprawns steak grilledsalmon grilledlobster skewers burger cheeseburger hotdog fries rings batteredfish fishchips steakfrites grilledcorn chowder berrypancakes bakedcod stuffedpeppers cottagepie seafoodpasta tacos shakshuka crepes",
+      "syrupbiscuits shortbread toffeedoughnut lemontart chocpopcorn alaska tea5 bread croissant choccroissant cookie muffin doughnut chocdoughnut cherrypie popcorn butterpopcorn caramelpopcorn oniontart steaksandwich teasalmon breadpudding sausagerolls wakeup tealoaf pumpkinloaf jamtoast"),
   },
   cold: {
     group: "heat", says: ["Something served cold.", "Nothing hot. I've been in the sun."],
     fit: list(
-      "milk1 smoothie milkshake lemonade cooler vanilla chocice sorbet icedcoffee icedtea sundae bananasplit gardensalad greeksalad fruitsalad sushi cheesesandwich deli cheesecake",
-      "tea5 milk5 fruit5 sweet4 sweet5 jam jamtoast cake choccake strawberrycake cherrypie bread croissant choccroissant cookie muffin doughnut chocdoughnut popcorn butterpopcorn caramelpopcorn oniontart steaksandwich teasalmon breadpudding sausagerolls wakeup tealoaf pumpkinloaf"),
+      "caprese tropical lemonripple browniesundae milk1 smoothie milkshake lemonade cooler vanilla chocice sorbet icedcoffee icedtea sundae bananasplit gardensalad greeksalad fruitsalad sushi cheesesandwich deli cheesecake",
+      "syrupbiscuits shortbread toffeedoughnut lemontart chocpopcorn alaska tea5 milk5 fruit5 sweet4 sweet5 jam jamtoast cake choccake strawberrycake cherrypie bread croissant choccroissant cookie muffin doughnut chocdoughnut popcorn butterpopcorn caramelpopcorn oniontart steaksandwich teasalmon breadpudding sausagerolls wakeup tealoaf pumpkinloaf"),
   },
   sweet: {
     group: "taste", says: ["Something sweet.", "I have a sweet tooth today."],
     fit: list(
-      "sweet4 sweet5 hotchoc mocha choccroissant cookie muffin cake choccake syruppancakes doughnut chocdoughnut berrypancakes fruitsalad cherrypie strawberrycake jam jamtoast smoothie milkshake lemonade cooler caramelpopcorn vanilla chocice sorbet sundae bananasplit fruit5 tealoaf wakeup pumpkinloaf cheesecake breadpudding crepes",
+      "syrupbiscuits shortbread toffeedoughnut lemontart tropical chocpopcorn lemonripple alaska browniesundae sweet4 sweet5 hotchoc mocha choccroissant cookie muffin cake choccake syruppancakes doughnut chocdoughnut berrypancakes fruitsalad cherrypie strawberrycake jam jamtoast smoothie milkshake lemonade cooler caramelpopcorn vanilla chocice sorbet sundae bananasplit fruit5 tealoaf wakeup pumpkinloaf cheesecake breadpudding crepes",
       "tea3 tea4 tea5 milk1 latte cappuccino icedcoffee icedtea croissant pancakes frenchtoast popcorn"),
   },
   savoury: {
     group: "taste", says: ["Something savoury.", "Not dessert. Something savoury."],
     fit: list(
-      "milk5 cheesesandwich friedegg omelette grilledcheese bakedpotato pizza deli gardensalad greeksalad tomatosoup vegsoup pumpkinsoup pomodoro mac mussels crispybacon sausages baconeggs fullbreakfast sushi garlicprawns steak grilledsalmon grilledlobster skewers burger cheeseburger hotdog fries rings batteredfish fishchips steakfrites grilledcorn chowder butterpopcorn bakedcod oniontart stuffedpeppers steaksandwich cottagepie seafoodpasta tacos teasalmon shakshuka sausagerolls",
+      "croque loadedpotato onionsoup lasagne carbonara surfturf fishpie baconburger fritters caprese milk5 cheesesandwich friedegg omelette grilledcheese bakedpotato pizza deli gardensalad greeksalad tomatosoup vegsoup pumpkinsoup pomodoro mac mussels crispybacon sausages baconeggs fullbreakfast sushi garlicprawns steak grilledsalmon grilledlobster skewers burger cheeseburger hotdog fries rings batteredfish fishchips steakfrites grilledcorn chowder butterpopcorn bakedcod oniontart stuffedpeppers steaksandwich cottagepie seafoodpasta tacos teasalmon shakshuka sausagerolls",
       "bread tea5 croissant popcorn pancakes frenchtoast"),
   },
   crunchy: {
     group: "bite", says: ["It has to have some crunch.", "Something crunchy."],
-    fit: list("cookie crispybacon fries rings batteredfish fishchips popcorn butterpopcorn caramelpopcorn tacos", "bread gardensalad greeksalad steakfrites sausagerolls sweet4 grilledcheese croissant choccroissant cherrypie oniontart baconeggs fullbreakfast grilledcorn"),
+    fit: list("syrupbiscuits shortbread chocpopcorn fritters cookie crispybacon fries rings batteredfish fishchips popcorn butterpopcorn caramelpopcorn tacos", "croque baconburger bread gardensalad greeksalad steakfrites sausagerolls sweet4 grilledcheese croissant choccroissant cherrypie oniontart baconeggs fullbreakfast grilledcorn"),
   },
   hands: {
     group: "bite", says: ["Something I can eat with my hands.", "No cutlery needed, please."],
     fit: list(
-      "bread croissant choccroissant cookie muffin cheesesandwich deli pizza burger cheeseburger hotdog fries rings doughnut chocdoughnut popcorn butterpopcorn caramelpopcorn tacos sausagerolls steaksandwich wakeup grilledcheese jamtoast sweet4 sweet5",
-      "tea5 grilledcorn crispybacon sushi skewers tealoaf pumpkinloaf cake choccake strawberrycake fruit5 milk5 batteredfish fishchips sausages oniontart cheesecake crepes steakfrites cherrypie"),
+      "syrupbiscuits shortbread toffeedoughnut baconburger chocpopcorn bread croissant choccroissant cookie muffin cheesesandwich deli pizza burger cheeseburger hotdog fries rings doughnut chocdoughnut popcorn butterpopcorn caramelpopcorn tacos sausagerolls steaksandwich wakeup grilledcheese jamtoast sweet4 sweet5",
+      "croque fritters lemontart tea5 grilledcorn crispybacon sushi skewers tealoaf pumpkinloaf cake choccake strawberrycake fruit5 milk5 batteredfish fishchips sausages oniontart cheesecake crepes steakfrites cherrypie"),
   },
   spoon: {
     group: "bite", says: ["Something to eat with a spoon.", "Just hand me a spoon."],
-    fit: list("tomatosoup vegsoup pumpkinsoup chowder vanilla chocice sorbet sundae bananasplit", "breadpudding cottagepie shakshuka mac jam fruitsalad seafoodpasta mussels cake choccake strawberrycake cheesecake cherrypie smoothie milkshake"),
+    fit: list("onionsoup lemonripple browniesundae tomatosoup vegsoup pumpkinsoup chowder vanilla chocice sorbet sundae bananasplit", "alaska tropical fishpie lasagne lemontart breadpudding cottagepie shakshuka mac jam fruitsalad seafoodpasta mussels cake choccake strawberrycake cheesecake cherrypie smoothie milkshake"),
   },
   fish: { group: "has", fit: uses("fish"), says: ["Something from the sea."] },
   meat: { group: "has", fit: uses("meat"), says: ["Something with meat in it."] },

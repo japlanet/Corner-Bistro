@@ -2,8 +2,8 @@ import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useL
 import type { PointerEvent } from "react";
 import type { Fx } from "../App";
 import { ITEMS } from "../game/content";
-import { COLS, ROWS, dropKind } from "../game/engine";
-import type { GameState } from "../game/engine";
+import { COLS, ROWS } from "../game/engine";
+import type { DropKind, Piece } from "../game/engine";
 import { Art } from "./Art";
 
 export interface BoardHandle {
@@ -12,7 +12,13 @@ export interface BoardHandle {
 }
 
 interface Props {
-  state: GameState;
+  state: { board: (Piece | null)[] };
+  cols?: number;
+  rows?: number;
+  /** Largest square, in pixels. */
+  maxCell?: number;
+  /** What dropping the piece on one square onto another would do. */
+  kindOf: (from: number, to: number) => DropKind;
   selected: number | null;
   wanted: Set<string>;
   fx: Fx[];
@@ -30,13 +36,15 @@ interface Drag {
   y: number;
   moved: boolean;
   repeating: boolean;
+  /** Frozen: it can be tapped but not lifted. */
+  stuck: boolean;
 }
 
 const DRAG_PX = 7;
 const HOLD_MS = 380;
 const REPEAT_MS = 130;
 
-export const Board = forwardRef<BoardHandle, Props>(function Board({ state, selected, wanted, fx, hint, cookMs, onTap, onDrop }, ref) {
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, fx, hint, cookMs, onTap, onDrop }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pieces = useRef(new Map<number, HTMLDivElement>());
@@ -47,19 +55,19 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | "storage" | "bin" | null>(null);
   const flights = useRef<{ uid: number; from: number }[]>([]);
-  const latest = useRef({ state, onTap, onDrop, cell });
-  latest.current = { state, onTap, onDrop, cell };
+  const latest = useRef({ state, onTap, onDrop, cell, cols });
+  latest.current = { state, onTap, onDrop, cell, cols };
 
   useLayoutEffect(() => {
     const el = wrap.current!;
-    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 16) / COLS, (el.clientHeight - 16) / ROWS))));
+    const measure = () => setCell(Math.max(24, Math.floor(Math.min((el.clientWidth - 16) / cols, (el.clientHeight - 16) / rows, maxCell))));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [cols, rows, maxCell]);
 
-  const spot = (at: number, size = cell) => `translate3d(${(at % COLS) * size}px, ${Math.floor(at / COLS) * size}px, 0)`;
+  const spot = (at: number, size = cell) => `translate3d(${(at % cols) * size}px, ${Math.floor(at / cols) * size}px, 0)`;
 
   useImperativeHandle(ref, () => ({ fly: (uid, from) => void flights.current.push({ uid, from }) }), []);
   useLayoutEffect(() => {
@@ -74,7 +82,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
     const b = grid.current!.getBoundingClientRect();
     const c = Math.floor((x - b.left) / latest.current.cell);
     const r = Math.floor((y - b.top) / latest.current.cell);
-    return c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null;
+    return c >= 0 && c < cols && r >= 0 && r < rows ? r * cols + c : null;
   };
   const targetAt = (x: number, y: number): number | "storage" | "bin" | null => {
     const at = cellAt(x, y);
@@ -96,7 +104,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
     const p = state.board[at];
     if (!p) return onTap(at);
     grid.current!.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, from: at, uid: p.uid, x: e.clientX, y: e.clientY, moved: false, repeating: false };
+    drag.current = { id: e.pointerId, from: at, uid: p.uid, x: e.clientX, y: e.clientY, moved: false, repeating: false, stuck: !!p.ice };
     // Press and hold a generator to keep the ingredients coming.
     if (ITEMS[p.id].kind === "gen") {
       const again = () => {
@@ -117,7 +125,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved) {
-      if (Math.hypot(dx, dy) < DRAG_PX) return;
+      if (Math.hypot(dx, dy) < DRAG_PX || d.stuck) return;
       d.moved = true;
       stopHold();
       setDragging(d.uid);
@@ -125,7 +133,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
     const el = pieces.current.get(d.uid);
     // Lift it a little, so a fingertip does not hide it.
     const lift = e.pointerType === "touch" ? cell * 0.35 : 0;
-    if (el) el.style.transform = `translate3d(${(d.from % COLS) * cell + dx}px, ${Math.floor(d.from / COLS) * cell + dy - lift}px, 0) scale(1.18)`;
+    if (el) el.style.transform = `translate3d(${(d.from % cols) * cell + dx}px, ${Math.floor(d.from / cols) * cell + dy - lift}px, 0) scale(1.18)`;
     setOver(targetAt(e.clientX, e.clientY));
   };
 
@@ -136,11 +144,11 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
     stopHold();
     setDragging(null);
     setOver(null);
-    const { onTap: tap, onDrop: drop, cell: size } = latest.current;
+    const { onTap: tap, onDrop: drop, cell: size, cols: wide } = latest.current;
     // Something may have landed or moved during the drag: go by the piece, not the square.
     const from = latest.current.state.board.findIndex(p => p?.uid === d.uid);
     const el = pieces.current.get(d.uid);
-    if (el && from >= 0) el.style.transform = `translate3d(${(from % COLS) * size}px, ${Math.floor(from / COLS) * size}px, 0)`;
+    if (el && from >= 0) el.style.transform = `translate3d(${(from % wide) * size}px, ${Math.floor(from / wide) * size}px, 0)`;
     if (cancelled || from < 0 || d.repeating) return;
     if (!d.moved) return tap(from);
     const to = targetAt(e.clientX, e.clientY);
@@ -159,13 +167,13 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
       <div
         className="board"
         ref={grid}
-        style={{ width: cell * COLS, height: cell * ROWS, ["--cell" as string]: `${cell}px`, ["--cook" as string]: `${cookMs}ms` }}
+        style={{ width: cell * cols, height: cell * rows, ["--cell" as string]: `${cell}px`, ["--cook" as string]: `${cookMs}ms` }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={e => finish(e, false)}
         onPointerCancel={e => finish(e, true)}
       >
-        {typeof over === "number" && dragFrom >= 0 && <div className={"target " + dropKind(state, dragFrom, over)} style={{ transform: spot(over) }} />}
+        {typeof over === "number" && dragFrom >= 0 && <div className={"target " + kindOf(dragFrom, over)} style={{ transform: spot(over) }} />}
         {/* Keyed by size, so a rotated or resized screen redraws in place instead of sliding everything.
             Drawn in uid order so React never has to reorder nodes mid-animation. */}
         <Fragment key={cell}>
@@ -174,8 +182,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
           .sort((a, b) => a.p.uid - b.p.uid)
           .map(({ p, at }) => {
             const kind = ITEMS[p.id].kind;
-            const helps = dragFrom >= 0 && at !== dragFrom && ["merge", "combine", "insert"].includes(dropKind(state, dragFrom, at));
-            const cls = ["piece", kind, p.uid === selected && "selected", p.uid === dragging && "dragging", helps && "helps", hint?.includes(at) && "nudge", p.cook && "cooking"];
+            const helps = dragFrom >= 0 && at !== dragFrom && ["merge", "combine", "insert"].includes(kindOf(dragFrom, at));
+            const cls = ["piece", kind, p.uid === selected && "selected", p.uid === dragging && "dragging", helps && "helps", hint?.includes(at) && "nudge", p.cook && "cooking", p.ice === 1 && "frozen", p.ice === 2 && "hidden"];
             return (
               <div
                 key={p.uid}
@@ -186,7 +194,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, sele
                   else pieces.current.delete(p.uid);
                 }}
               >
-                <Art id={p.id} />
+                {p.ice === 2 ? <b>?</b> : <Art id={p.id} />}
+                {p.ice === 1 && <i className="ice" />}
                 {wanted.has(p.id) && <i className="tick" />}
                 {!!p.hold?.length && (
                   <span className="hold">{p.hold.map(h => <Art key={h} id={h} />)}</span>
