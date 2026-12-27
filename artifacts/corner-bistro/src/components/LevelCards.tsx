@@ -37,7 +37,7 @@ export function LessonCard({ about, onClose }: { about: Lesson; onClose: () => v
     <Card>
       <p className="kicker">{about === "energy" ? "Energy and levels" : about === "prep" ? "Put it together on the prep station" : about === "stand" ? "Cake stands" : changed ? "Dough is made in a bowl now" : "How to make dough"}</p>
       {about === "energy" ? <ol className="lesson">
-        {row("Each ingredient from a stall takes one energy. One comes back every minute.", ["g-coffee", "energy"], ["bean1"])}
+        {row("Each ingredient from a stall takes one energy. One comes back every two minutes.", ["g-coffee", "energy"], ["bean1"])}
         {row("Each level has a set number of customers. Serve them all for a gift of energy and a quiet moment before you open again.", ["face-1", "face-4", "face-7"], ["energy"], true)}
         {row("Running low? Tap the energy counter. Puzzles, regulars' dishes and quick games all give more.", ["storage", "fruit1", "book"], ["energy"], true)}
       </ol> : about === "prep" ? <ol className="lesson">

@@ -4,15 +4,15 @@ import type { GameState, Result } from "./state.ts";
 
 // -- energy: each ingredient from a stall takes one --
 /** It comes back by itself up to here. */
-export const ENERGY_CAP = 100;
+export const ENERGY_CAP = 50;
 /** Time for one to come back. */
-export const ENERGY_MS = 60_000;
+export const ENERGY_MS = 120_000;
 /** Below this the counter asks for attention. */
-export const ENERGY_LOW = 15;
+export const ENERGY_LOW = 10;
 /** What each way of earning it gives. */
-export const ENERGY_FOR = { puzzle: 15, secretStep: 5, secretDone: 10, riddle: 5 };
-/** The gift for finishing a level: about half of what a careful cook will use in the next one. The rest is there to be earned. */
-export const energyGift = (level: number): number => 4 * guestsFor(level) - 4;
+export const ENERGY_FOR = { puzzle: 8, secretStep: 3, secretDone: 5, riddle: 3 };
+/** The gift for finishing a level: about a quarter of what a careful cook will use in the next one. The rest is there to be earned. */
+export const energyGift = (level: number): number => 2 * guestsFor(level) - 2;
 /** What finishing this level gives now: enough to fill up, and never less than half, so that saving up is not a waste. */
 export const giftNow = (s: GameState, now: number = Date.now()): number => {
   const all = energyGift(s.level + 1);
@@ -27,7 +27,7 @@ export function energyNow(s: GameState, now: number = Date.now()): number {
 export function energyFullIn(s: GameState, now: number = Date.now()): number {
   return s.energy >= ENERGY_CAP ? 0 : Math.max(0, (ENERGY_CAP - s.energy) * ENERGY_MS - Math.max(0, now - s.energyAt));
 }
-/** Add or use energy. Part of a minute already waited still counts. Changes `s` in place. */
+/** Add or use energy. Time already waited for the next one still counts. Changes `s` in place. */
 export function addEnergy(s: GameState, amount: number, now: number) {
   const have = energyNow(s, now);
   // Full, or a clock that was put back: start counting from now.

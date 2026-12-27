@@ -7,9 +7,9 @@ import type { GameState, Rng } from "./engine.ts";
 export type GameId = "shelves" | "pairs" | "quiz";
 /** The most energy a round gives, and the least for finishing one. */
 export const GAMES: { id: GameId; name: string; detail: string; icon: string; from: number; most: number; least: number }[] = [
-  { id: "shelves", name: "Tidy the shelves", detail: "Sort the jars so each holds one kind", icon: "storage", from: 1, most: 25, least: 25 },
-  { id: "pairs", name: "Pantry pairs", detail: "Find the matching cards", icon: "fruit1", from: 1, most: 20, least: 10 },
-  { id: "quiz", name: "What goes in it?", detail: "Pick the ingredients of five dishes", icon: "book", from: 3, most: 20, least: 5 },
+  { id: "shelves", name: "Tidy the shelves", detail: "Sort the jars so each holds one kind", icon: "storage", from: 1, most: 16, least: 16 },
+  { id: "pairs", name: "Pantry pairs", detail: "Find the matching cards", icon: "fruit1", from: 1, most: 14, least: 7 },
+  { id: "quiz", name: "What goes in it?", detail: "Pick the ingredients of five dishes", icon: "book", from: 3, most: 15, least: 4 },
 ];
 
 export function shuffle<T>(list: T[], rng: Rng): T[] {
@@ -102,8 +102,9 @@ export function dealPairs(level: number, rng: Rng): string[] {
   const ids = ingredients(level, PAIRS, rng);
   return shuffle([...ids, ...ids], rng);
 }
+const [, PAIRS_GAME, QUIZ_GAME] = GAMES;
 /** Everyone needs a few misses to find out what is where. */
-export const pairsEnergy = (misses: number): number => Math.max(10, 20 - Math.max(0, misses - 7));
+export const pairsEnergy = (misses: number): number => Math.max(PAIRS_GAME.least, PAIRS_GAME.most - Math.max(0, misses - 7));
 
 // -- what goes in it? --
 
@@ -133,5 +134,5 @@ export function dealQuiz(s: GameState, rng: Rng): Question[] {
     return { dish, answer, options: shuffle([...answer, ...others].slice(0, answer.length > 2 ? 8 : 6), rng) };
   });
 }
-/** Four for a perfect answer, less for part of one. */
-export const quizEnergy = (hits: number[]): number => Math.max(5, Math.round(hits.reduce((n, h) => n + h * 4, 0)));
+/** An equal share for each perfect answer, less for part of one. */
+export const quizEnergy = (hits: number[]): number => Math.max(QUIZ_GAME.least, Math.round(hits.reduce((n, h) => n + h, 0) * QUIZ_GAME.most / QUESTIONS));

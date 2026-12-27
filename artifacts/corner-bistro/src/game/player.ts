@@ -63,7 +63,7 @@ function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: 
         }
         // Out of energy: there is always a quick game to play.
         while (E.energyNow(s, now) < 1 + waste) {
-          s = E.gainEnergy(s, 17, now += 75_000).state;
+          s = E.gainEnergy(s, 12, now += 75_000).state;
           stats.games++;
         }
         // A less careful player takes more than is needed.

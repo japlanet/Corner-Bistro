@@ -24,7 +24,7 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
       <h3>How to play</h3>
       <ul className="help">
         <li>Tap a stall for ingredients, or hold it for a steady stream. Each one takes one energy. To get only one kind, tap the stall, then a picture at the bottom of the screen. The stall remembers it.</li>
-        <li>Energy comes back by itself, one a minute. Every finished level, puzzle, regular's dish and quick game gives more: tap the energy counter to see them.</li>
+        <li>Energy comes back by itself, one every two minutes. Every finished level, puzzle, regular's dish and quick game gives more: tap the energy counter to see them.</li>
         <li>Each level has a set number of customers, shown by the dots. Serve them all and the doors close until you open them for the next level.</li>
         <li>Drag matching ingredients together to merge them. Split undoes a merge.</li>
         <li>Dough is mixed in a bowl. Tap a bottle of milk to empty it; two empty bottles merge into a bowl. Drop in flour, milk and an egg. Each bowl makes one dough.</li>

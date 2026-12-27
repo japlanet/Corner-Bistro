@@ -54,7 +54,9 @@ test("pairs: eight different pairs at any level", () => {
     assert.equal(new Set(cards).size, PAIRS);
     for (const id of cards) assert.ok(unlockLevel(id) <= level, `${id} at level ${level}`);
   }
-  assert.deepEqual([pairsEnergy(0), pairsEnergy(7), pairsEnergy(10), pairsEnergy(99)], [20, 20, 17, 10]);
+  assert.deepEqual([pairsEnergy(0), pairsEnergy(7), pairsEnergy(10), pairsEnergy(99)], [14, 14, 11, 7]);
+  const [, pairs, quiz] = GAMES;
+  assert.deepEqual([pairsEnergy(0), pairsEnergy(99), quizEnergy(Array(QUESTIONS).fill(1)), quizEnergy([])], [pairs.most, pairs.least, quiz.most, quiz.least], "they give what the list says");
 });
 
 test("quiz: answers are right, others are wrong, and nothing secret shows", () => {
@@ -76,5 +78,5 @@ test("quiz: answers are right, others are wrong, and nothing secret shows", () =
       }
     }
   }
-  assert.deepEqual([quizEnergy([1, 1, 1, 1, 1]), quizEnergy([0, 0, 0, 0, 0]), quizEnergy([1, 0.5, 0, 1, 1])], [20, 5, 14]);
+  assert.deepEqual([quizEnergy([1, 1, 1, 1, 1]), quizEnergy([0, 0, 0, 0, 0]), quizEnergy([1, 0.5, 0, 1, 1])], [15, 4, 11]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { audio } from "../audio/engine";
 import { FAVOURITES, ITEMS, NAMES, SECRET_STEPS, lowName } from "../game/content";
-import { ENERGY_CAP, ENERGY_FOR, ENERGY_LOW, ENERGY_MS, energyFullIn, energyNow, giftNow } from "../game/engine";
+import { ENERGY_CAP, ENERGY_FOR, ENERGY_LOW, energyFullIn, energyNow, giftNow } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { GAMES, PAIRS, canMove, dealJars, dealPairs, dealQuiz, hintFor, jarsStuck, moveJar, pairsEnergy, quizEnergy, stillOn, tidy } from "../game/games";
 import type { GameId, Jars } from "../game/games";
@@ -65,7 +65,7 @@ export function EnergySheet({ state, sudden, onClose, onPuzzle, onRegular, onGam
     <Panel title={<>Energy<span className="purse"><Art id="energy" />{energy}</span></>} onClose={onClose}>
       <div className="meter power"><i style={{ width: `${Math.min(100, (energy / ENERGY_CAP) * 100)}%` }} /><b>{energy} / {ENERGY_CAP}</b></div>
       <p className="note centre">
-        Each ingredient from a stall takes one. {energy >= ENERGY_CAP ? "It's full. Anything you earn is added on top." : `One comes back every ${ENERGY_MS === 60_000 ? "minute" : "few minutes"}, so it's full in ${minutes(energyFullIn(state, now))}.`}
+        Each ingredient from a stall takes one. {energy >= ENERGY_CAP ? "It's full. Anything you earn is added on top." : `One comes back every two minutes, so it's full in ${minutes(energyFullIn(state, now))}.`}
       </p>
       <h3>Get more now</h3>
       {puzzle && row("puzzle", <Art id={puzzle.dish} />, `Level ${puzzle.level} puzzle`, `Earns the recipe for ${lowName(puzzle.dish)} too`, `+${ENERGY_FOR.puzzle}`, () => onPuzzle(puzzle.level))}

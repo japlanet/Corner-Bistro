@@ -915,23 +915,23 @@ test("a level has a set number of customers, and the doors stay shut until the p
 });
 
 test("energy: spent at stalls, back with time up to the cap, and earned on top", () => {
-  const MIN = E.ENERGY_MS, T = 1_800_000_000_000, stall = (s: GameState) => s.board.findIndex(p => p?.id === "g-coffee");
+  const MIN = E.ENERGY_MS, C = E.ENERGY_CAP, T = 1_800_000_000_000, stall = (s: GameState) => s.board.findIndex(p => p?.id === "g-coffee");
   const rng = seeded(6);
   let s = E.newGame(rng);
   s = E.tapGenerator(s, stall(s), rng, T).state;
-  assert.deepEqual([E.energyNow(s, T), E.energyNow(s, T + MIN - 1), E.energyNow(s, T + MIN), E.energyNow(s, T + 99 * MIN)], [99, 99, 100, 100]);
+  assert.deepEqual([E.energyNow(s, T), E.energyNow(s, T + MIN - 1), E.energyNow(s, T + MIN), E.energyNow(s, T + 99 * MIN)], [C - 1, C - 1, C, C]);
   // Part of a minute already waited is not lost by tapping again.
   s = E.tapGenerator(s, stall(s), rng, T + MIN / 2).state;
-  assert.deepEqual([E.energyNow(s, T + MIN / 2), E.energyNow(s, T + MIN), E.energyNow(s, T + 2 * MIN)], [98, 99, 100]);
+  assert.deepEqual([E.energyNow(s, T + MIN / 2), E.energyNow(s, T + MIN), E.energyNow(s, T + 2 * MIN)], [C - 2, C - 1, C]);
   assert.equal(E.energyFullIn(s, T + MIN / 2), 1.5 * MIN);
   // Gifts go past the cap and stay there; nothing is added to them by waiting.
   s = E.gainEnergy(s, 40, T + MIN).state;
-  assert.deepEqual([E.energyNow(s, T + MIN), E.energyNow(s, T + 500 * MIN), E.energyFullIn(s, T + MIN)], [139, 139, 0]);
-  s.energy = 101; s.energyAt = T;
+  assert.deepEqual([E.energyNow(s, T + MIN), E.energyNow(s, T + 500 * MIN), E.energyFullIn(s, T + MIN)], [C + 39, C + 39, 0]);
+  s.energy = C + 1; s.energyAt = T;
   s = E.tapGenerator(s, stall(s), rng, T + 300 * MIN).state;
   s = E.tapGenerator(s, stall(s), rng, T + 300 * MIN).state;
-  assert.equal(E.energyNow(s, T + 300 * MIN), 99, "time spent over the cap does not count");
-  // None left: the stall says so and nothing changes. A minute later it works again.
+  assert.equal(E.energyNow(s, T + 300 * MIN), C - 1, "time spent over the cap does not count");
+  // None left: the stall says so and nothing changes. A little later it works again.
   s = { ...s, energy: 0, energyAt: T };
   const no = E.tapGenerator(s, stall(s), rng, T + MIN - 1);
   assert.deepEqual([no.state === s, no.events], [true, [{ t: "tired" }]]);
@@ -992,7 +992,7 @@ test("the gift for a level fills up, and is never less than half", () => {
   s.level = 9; s.energyAt = 0;
   const all = E.energyGift(10);
   const at = (energy: number) => E.giftNow({ ...s, energy }, 0);
-  assert.deepEqual([at(0), at(100 - all), at(98), at(400)], [all, all, Math.ceil(all / 2), Math.ceil(all / 2)]);
+  assert.deepEqual([at(0), at(E.ENERGY_CAP - all), at(E.ENERGY_CAP - 2), at(400)], [all, all, Math.ceil(all / 2), Math.ceil(all / 2)]);
 });
 
 test("energy comes back after the clock is put back", () => {

@@ -42,7 +42,7 @@ and nothing to buy. Energy makes ingredients worth thinking about, but there is 
 
 ## Energy
 
-It comes back by itself, one a minute up to 100, and anything earned goes on top. Finishing a level, solving a board
+It comes back by itself, one every two minutes up to 50, and anything earned goes on top. Finishing a level, solving a board
 puzzle, working out a regular's dish and getting a craving exactly right all give some. So do three quick games,
 which deal a new round as often as the player likes: sorting jars (`src/game/games.ts` checks that every deal can be
 finished), matching pairs, and picking the ingredients of a dish. None of them has a timer. What the quick games
