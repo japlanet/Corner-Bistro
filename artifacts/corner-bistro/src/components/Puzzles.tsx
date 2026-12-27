@@ -3,19 +3,13 @@ import { audio } from "../audio/engine";
 import type { Fx } from "../App";
 import { ITEMS, lowName, RECIPE_FOR } from "../game/content";
 import type { GameState } from "../game/engine";
-import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, solve, hintFor, thawedBy } from "../game/puzzles";
+import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, puzzleReady, puzzleStart, solve, hintFor, thaws } from "../game/puzzles";
 import type { PuzzleBoard, PuzzleResult } from "../game/puzzles";
 import { Art } from "./Art";
 import { Board } from "./Board";
 import type { BoardHandle } from "./Board";
 import { Panel } from "./Panel";
 import { HowTo, verb } from "./Sheets";
-
-const FROZEN = {
-  match: "Drop a match on it to thaw it.",
-  combine: "Drop what it combines with on it to thaw it.",
-  never: "This one stays frozen. You can finish without it.",
-};
 
 export function PuzzleList({ state, onOpen }: { state: GameState; onOpen: (level: number) => void }) {
   return (
@@ -110,7 +104,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
   const kindOf = useCallback((from: number, to: number) => puzzleDropKind(p, board, from, to), [p, board]);
   /** Nothing left to put together. */
   const stuck = useMemo(
-    () => !board.some((a, i) => a && !a.ice && ITEMS[a.id].kind === "food" && board.some((_, j) => ["merge", "combine", "insert"].includes(puzzleDropKind(p, board, i, j)))) && !board.some(b => b?.hold?.length),
+    () => !board.some((a, i) => a && !a.ice && ITEMS[a.id].kind === "food" && board.some((_, j) => ["merge", "insert"].includes(puzzleDropKind(p, board, i, j)))) && !board.some(b => b?.hold?.length),
     [p, board],
   );
   const picked = board.find(b => b?.uid === selected);
@@ -119,8 +113,8 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
     || (solved ? `${ITEMS[p.dish].name}!`
       : stuck ? `Nothing left to put together. ${past.length ? "Undo a step or start again" : "Start again to have another go"}.`
       : picked?.ice === 2 ? "Hidden. Thaw a piece beside it to see what it is."
-        : picked?.ice ? `${ITEMS[picked.id].name}, frozen. ${FROZEN[thawedBy(p, picked.id) ?? "never"]}`
-          : picked?.hold?.length ? `Has ${picked.hold.map(h => lowName(h)).join(" and ")}. Needs more.`
+        : picked?.ice ? `${ITEMS[picked.id].name}, frozen. ${thaws(p, picked.id) ? "Drop a match on it to thaw it." : "This one stays frozen. You can finish without it."}`
+          : picked?.hold?.length ? puzzleReady(p, picked) ? `Tap it again to make ${lowName(puzzleReady(p, picked)!)}, or add more.` : `Has ${picked.hold.map(h => lowName(h)).join(" and ")}. Add more.`
             : picked ? ITEMS[picked.id].name
               : "Drop a match onto a frozen piece to thaw it. That reveals what's hidden beside it.");
 
@@ -130,7 +124,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
         <h2>Level {level} puzzle<button className="close" onClick={onClose} aria-label="Close">✕</button></h2>
         <button className={"goal n" + recipe.inputs.length} onClick={() => { audio.playTick(); setLook(p.dish); }} aria-label={`How to make ${ITEMS[p.dish].name}`}>
           {recipe.inputs.map((i, n) => <span key={i}>{n > 0 && <b>+</b>}<Art id={i} /></span>)}
-          <span className="how">{recipe.via === "hand" ? <small>Combine</small> : <><Art id={recipe.via} /><small>{verb(recipe.via)}</small></>}<b>→</b></span>
+          <span className="how"><Art id={recipe.via} /><small>{verb(recipe.via)}</small><b>→</b></span>
           <span className="prize"><Art id={p.dish} /></span>
         </button>
         <p className="named">{ITEMS[p.dish].name}<small>Tap the recipe to see every step</small></p>
@@ -151,7 +145,10 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
           audio.playTick();
           setNote("");
           setSelected(board[at]?.uid ?? null);
+          // The first tap says what it would make: in a puzzle nothing should be used up by surprise.
+          if (!solved && board[at]?.uid === selected && puzzleReady(p, board[at])) act(puzzleStart(p, board, at));
         }}
+        ready={board.flatMap((b, i) => (puzzleReady(p, b) ? [i] : []))}
         onDrop={(from, to) => typeof to === "number" && !solved && act(puzzleDrop(p, board, from, to))}
       />
       <footer className="puzzle-foot">
@@ -166,13 +163,16 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
             else if (answer === "lost" || !answer.length) setNote("No hint for this one just now. Try a step and ask again.");
             else {
               // Start the nudge afresh even if it is the same pair as before.
-              const { squares, takeOut } = hintFor(board, answer[0]);
+              const { squares, takeOut, start } = hintFor(board, answer[0]);
               setHint(null);
               window.setTimeout(() => setHint(squares), 30);
               const full = takeOut === undefined ? null : board[takeOut];
               if (full) {
                 setSelected(full.uid);
                 setNote(`First take the ${full.hold!.map(h => lowName(h)).join(" and ")} out of the ${lowName(full.id)}.`);
+              } else if (start) {
+                setSelected(board[squares[0]]!.uid);
+                setNote(`Everything for ${lowName(answer[0].out)} is in there. Tap it to make it.`);
               } else setNote(`Next: ${lowName(answer[0].out)}, from the pieces that wiggle.`);
             }
           }}>Free hint</button>

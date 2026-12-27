@@ -25,6 +25,8 @@ interface Props {
   needed?: Map<string, number>;
   fx: Fx[];
   hint: number[] | null;
+  /** Squares where a tap makes a dish of what is in there. */
+  ready?: number[];
   cookMs: number;
   onTap: (at: number) => void;
   onDrop: (from: number, to: number | "storage" | "bin") => void;
@@ -46,7 +48,7 @@ const DRAG_PX = 7;
 const HOLD_MS = 380;
 const REPEAT_MS = 130;
 
-export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, cookMs, onTap, onDrop }, ref) {
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, ready, cookMs, onTap, onDrop }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pieces = useRef(new Map<number, HTMLDivElement>());
@@ -187,7 +189,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
           .sort((a, b) => a.p.uid - b.p.uid)
           .map(({ p, at }) => {
             const kind = ITEMS[p.id].kind;
-            const helps = dragFrom >= 0 && at !== dragFrom && ["merge", "combine", "insert"].includes(kindOf(dragFrom, at));
+            const helps = dragFrom >= 0 && at !== dragFrom && ["merge", "insert"].includes(kindOf(dragFrom, at));
             const cls = ["piece", kind, p.uid === selected && "selected", p.uid === dragging && "dragging", helps && "helps", hint?.includes(at) && "nudge", p.cook && "cooking", p.ice === 1 && "frozen", p.ice === 2 && "hidden"];
             return (
               <div
@@ -205,6 +207,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
                 {!!p.hold?.length && (
                   <span className="hold">{p.hold.map(h => <Art key={h} id={h} />)}</span>
                 )}
+                {ready?.includes(at) && <i className="play" />}
                 {p.cook && (
                   <>
                     <span className="puffs"><i /><i /><i /></span>

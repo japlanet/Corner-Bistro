@@ -1,6 +1,6 @@
 // A simulated player, for the tests.
 import assert from "node:assert/strict";
-import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, handRecipe, isVessel, newAt, partsFor, unlockLevel, usedIn } from "./content.ts";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, isVessel, newAt, partsFor, unlockLevel, usedIn } from "./content.ts";
 import * as E from "./engine.ts";
 import type { GameState, Result, Rng } from "./engine.ts";
 import { check, seeded } from "./testing.ts";
@@ -13,7 +13,7 @@ import { fits, fitsAll } from "./riddles.ts";
 let moves = 0;
 
 /** Makes one item the way a player would, using only taps and drags. Returns its square. */
-function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: { taps: number; peak: number; binned: number; pours: number }): [GameState, number] {
+function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: { taps: number; peak: number; binned: number; pours: number; starts: number }): [GameState, number] {
   let s = s0;
   const run = (r: Result) => {
     assert.ok(++moves < 3000, `going round in circles making ${id}: ${s.board.map(p => p?.id ?? ".").join(" ")}`);
@@ -75,21 +75,20 @@ function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: 
     [s, x] = produce(s, i, rng, new Set([...busy, ...at]), stats);
     at.push(x);
   }
-  if (r.via === "hand") {
-    run(E.drop(s, at[0], at[1]));
-    return [s, at[1]];
-  }
   if (isVessel(r.via)) {
     // Sometimes bring the bowl to the food instead.
     let bowl = at.pop()!;
     for (const x of at) {
       if (rng() < 0.3) { run(E.drop(s, bowl, x)); bowl = x; } else run(E.drop(s, x, bowl));
     }
+    if (s.board[bowl]!.hold?.length) run(E.start(s, bowl));
     assert.equal(s.board[bowl]!.id, id);
     return [s, bowl];
   }
   const device = s.board.findIndex(p => p?.id === r.via);
   for (const x of at) run(E.drop(s, x, device));
+  // When something bigger could come of it, a tap says that this is all.
+  if (!s.board[device]!.cook) { run(E.start(s, device)); stats.starts++; }
   assert.equal(s.board[device]!.cook, id);
   const done = E.finishCooking(s, device);
   run(done);
@@ -105,7 +104,7 @@ export function playThrough(seeds: number[]) {
     let riddles = 0;
     const ordered = new Set<string>();
     const perLevel: Record<number, number> = {};
-    const stats = { taps: 0, peak: 0, binned: 0, pours: 0 };
+    const stats = { taps: 0, peak: 0, binned: 0, pours: 0, starts: 0 };
     while (s.level < MAX_UNLOCK + 2) {
       const seat = Math.floor(rng() * s.orders.length);
       if (s.orders[seat].riddle) {
@@ -147,6 +146,6 @@ export function playThrough(seeds: number[]) {
       if (s.board.filter(Boolean).length > 45) s.board.forEach((p, i) => p && ITEMS[p.id].kind === "food" && rng() < 0.6 && (s = E.bin(s, i).state));
       check(s);
     }
-    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, bottles ${stats.pours}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
+    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, bottles ${stats.pours}, taps to start ${stats.starts}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
   }
 }

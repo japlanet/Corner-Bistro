@@ -218,11 +218,6 @@ export default {
     + drape(4, 60, 26, [6, 3, 10, 4, 8, 3], BBQ, 2) + l("M31 28v4M50 27v2", "#e88a62", 1.900),
 
   // Two muffin halves in pink salmon, with sauce and dill.
-  eggsroyale:
-    e(32, 47, 31, 13, "#4f86a8") + ne(32, 45.500, 25, 9, "#eef6fa")
-    + [[17, 34], [47, 34]].map(([x, y]) => heel(x, y + 8, 27, 9, "#e0a050") + drape(x - 15, x + 15, y + 2, [8, 12, 8, 11], "#ff8f6e", 2) + l(`M${x - 12} ${y + 5}q3 3 5 0M${x - 3} ${y + 8}q3 3 5 0M${x + 7} ${y + 5}q2 3 4 0`, "#ffd9c8", 1.700)
-      + poached(x, y - 6, 0.840) + sauced(x, y - 9, 26, 10, [5, 11, 4, 8]) + ne(x - 7, y - 14, 3, 1.700, "#fff", 0.700)
-      + l(`M${x - 4} ${y - 9}l10-5M${x - 1} ${y - 10.500}l0-4M${x + 2} ${y - 12}l0-4M${x} ${y - 11}l4 2M${x + 3} ${y - 12.500}l4 2`, "#3f8a35", 1.700)).join(""),
 
   // Dark bun, amber smoked cheese, an onion ring as a hat, curls of smoke.
   smokeburger:

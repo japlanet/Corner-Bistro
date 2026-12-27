@@ -190,6 +190,10 @@ small { font-weight: 700; color: var(--soft); }
 .recipe, .ladder { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
 .recipe { background: #efdfc3; border-radius: 14px; padding: 7px; }
 .recipe .tile { width: 62px; }
+/* Three things and what they make fit on one line of a phone; with four, the result goes below, with its arrow. */
+.makes { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.recipe.n1 .makes, .recipe.n2 .makes { margin-left: 0; }
+@media (max-width: 480px) { .recipe.n3 { gap: 2px; padding: 7px 5px; } .recipe.n3 .part { gap: 2px; } .recipe.n3 .tile { width: 58px; padding: 4px 1px; } .recipe.n3 .via { width: 40px; } .recipe.n3 .via .art { width: 30px; } .recipe.n3 .makes { gap: 1px; } }
 .recipe.next { box-shadow: inset 0 0 0 2.5px var(--gold); }
 .recipe em { flex-basis: 100%; font: 600 13px "Fredoka"; color: #8a5a08; }
 .part { display: flex; align-items: center; gap: 4px; }
@@ -421,3 +425,10 @@ i.put { background: #ead7b7; box-shadow: inset 0 0 0 2px #cdb08066; }
 button.via { background: none; border: 0; font: inherit; color: inherit; }
 @media (max-height: 660px) { .lesson { gap: 5px; margin: 6px 0 2px; } .lesson li { padding: 3px 10px 5px; } .lesson .art { width: 34px; } .lesson small { font-size: 13px; } }
 @media (max-width: 480px) { .goal.n4 .art { width: 34px; } .goal.n5 .art { width: 28px; } .goal.n4 .prize .art { width: 58px; } .goal.n5 .prize .art { width: 52px; } .goal.n4 .how, .goal.n5 .how { margin: 0 3px; padding: 3px 5px; } .goal.n4 .how .art, .goal.n5 .how .art { width: 24px; } }
+/* What is in here could be a dish already: a tap makes it. */
+.play { position: absolute; right: -2%; bottom: -2%; width: 42%; height: 42%; max-width: 26px; max-height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7fd39a, #2f8f56); border: 2px solid #fff; box-shadow: 0 1px 3px #0007; animation: play 1.6s ease-in-out infinite; }
+.play::after { content: ""; position: absolute; left: 36%; top: 25%; border-left: 8px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+@keyframes play { 50% { transform: scale(1.14); } }
+.bowl-note { flex-basis: 100%; min-height: 32px; padding: 2px 6px; font: 500 13px "Fredoka"; color: #8a5a1e; background: #fff3d6; border-radius: 8px; }
+/* On the narrowest phones a long line beside a button is cut short rather than spilling out. */
+@media (max-width: 340px) { .info .words small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } }

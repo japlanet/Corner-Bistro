@@ -1,6 +1,6 @@
 // Shared by the tests.
 import assert from "node:assert/strict";
-import { DEVICES, GENS, ITEMS, unlockLevel } from "./content.ts";
+import { DEVICES, GENS, ITEMS } from "./content.ts";
 import * as E from "./engine.ts";
 import type { GameState, Rng } from "./engine.ts";
 
@@ -24,7 +24,7 @@ export function check(s: GameState) {
   for (const d of DEVICES) assert.equal(pieces.filter(p => p.id === d.id).length, (d.level <= s.level ? 1 : 0) + (s.extra.includes(d.id) ? 1 : 0), d.id);
   assert.equal(s.orders.length, s.tables);
   assert.equal(new Set(s.orders.map(o => o.person)).size, s.orders.length);
-  for (const o of s.orders) for (const i of o.items) assert.ok(ITEMS[i].serve && unlockLevel(i) <= s.level && E.isKnown(s, i), i);
+  for (const o of s.orders) for (const i of o.items) assert.ok(E.onMenu(s, i), i);
   for (const p of pieces) assert.ok(E.isKnown(s, p.id), `${p.id} made before it was worked out`);
   assert.ok(s.coins >= 0);
 }

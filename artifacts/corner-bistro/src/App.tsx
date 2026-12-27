@@ -14,7 +14,7 @@ import { RiddleCard, RiddleSheet } from "./components/Riddles";
 import { DOUGH_LEVEL, STAND_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
-import { SAVE_KEY, isOldSave, parseSave } from "./game/save";
+import { SAVE_KEY, isHandSave, isOldSave, parseSave } from "./game/save";
 
 export type Sheet =
   | { name: "shop" | "settings" | "storage" | "level" }
@@ -67,6 +67,8 @@ let stored: string | null = null;
 const arrived: string[] = [];
 /** This save knew dough before it needed a bowl. */
 let relearn = false;
+/** This save still put food together by hand. */
+let unhanded = false;
 const save = (s: GameState): boolean => {
   const full = JSON.stringify(s);
   // Undo steps of half-done puzzles take the most room: if space is short, keep the rest.
@@ -84,6 +86,7 @@ const load = () => {
   const raw = read(SAVE_KEY);
   stored = raw;
   const saved = parseSave(raw, arrived);
+  unhanded = !!saved && isHandSave(raw);
   relearn = !!saved && saved.level >= DOUGH_LEVEL && isOldSave(raw);
   // Never lose progress to a bug: a save this version cannot read is set aside, and picked up again by one that can.
   const aside = read(ASIDE);
@@ -107,7 +110,7 @@ export default function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(() =>
     arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
-  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : standNews(state) ? "stand" : null));
+  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : unhanded ? "prep" : standNews(state) ? "stand" : null));
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
@@ -119,6 +122,10 @@ export default function App() {
   const [sfx, setSfx] = useState(() => readFlag("corner-bistro-sfx"));
   const [music, setMusic] = useState(() => readFlag("corner-bistro-music"));
   const serial = useRef(1);
+  /** The selected piece, for the gestures. */
+  const picked = useRef<number | null>(null);
+  picked.current = selected;
+  const paired = useRef(new Set<string>());
 
   audio.sfxEnabled = sfx;
   useEffect(() => audio.setMusic(music), [music]);
@@ -196,8 +203,9 @@ export default function App() {
             const device = result.state.board[ev.at]!;
             const name = (id: string) => lowName(id);
             if (ev.device === "glass2") {
-              const left = RECIPE_FOR.dough.inputs.filter(i => !device.hold?.includes(i)).map(name);
-              say(`A mixing bowl takes flour, milk and an egg${device.hold?.length ? `. It still needs ${left.join(" and ")}` : ""}.`);
+              const held = device.hold ?? [];
+              const left = deviceMatches("glass2", held, id => E.canMake(result.state, id)).map(r => r.inputs.filter(i => !held.includes(i)).map(name).join(" and "));
+              say(held.length ? `With ${held.map(name).join(" and ")} in it, the bowl takes ${left.join(", or ")}.` : "A mixing bowl is for dough, pastry and cake batter.");
               break;
             }
             const alone = deviceMatches(ev.device, [ev.food], id => E.canMake(result.state, id)).length > 0;
@@ -205,6 +213,14 @@ export default function App() {
               say(`Has ${device.hold.map(name).join(" and ")} in it. Take that out first.`);
               setSelected(device.uid);
             } else say(`The ${name(ev.device)} can't use ${name(ev.food)}`);
+            break;
+          }
+          case "together": {
+            // Once for each pair, so that tidying the board stays quiet.
+            const pair = [ev.a, ev.b].sort().join("+");
+            if (paired.current.has(pair)) break;
+            paired.current.add(pair);
+            say(`${ITEMS[ev.a].name} and ${lowName(ev.b)} go together on the prep station.`, "d-board");
             break;
           }
           case "later":
@@ -354,6 +370,7 @@ export default function App() {
     (at: number) => {
       const p = live.current.board[at];
       if (!p) return setSelected(null);
+      const again = picked.current === p.uid;
       setSelected(p.uid);
       const kind = ITEMS[p.id].kind;
       if (kind === "gen") act(E.tapGenerator(live.current, at));
@@ -361,6 +378,8 @@ export default function App() {
         act(E.pourOut(live.current, at));
         setSelected(live.current.board[at]!.uid);
       }
+      // The first tap shows what is in there, so that reaching for Take out never makes something.
+      else if (again && E.readyIn(p, id => E.canMake(live.current, id))) act(E.start(live.current, at));
       else if (p.cook) {
         window.clearTimeout(timers.current.get(p.uid));
         ready.current.add(p.uid);
@@ -395,6 +414,7 @@ export default function App() {
     const board = new Set(state.board.map(p => p?.id));
     return new Set(state.storage.map(p => p.id).filter(id => !board.has(id)));
   }, [state]);
+  const waiting = useMemo(() => state.board.flatMap((p, i) => (E.readyIn(p, id => E.canMake(state, id)) ? [i] : [])), [state]);
   const shopNews = useMemo(() => E.shopNews(state).length > 0, [state]);
   const openItem = useCallback((id: string) => {
     audio.playTick();
@@ -467,7 +487,7 @@ export default function App() {
       />
       </div>
 
-      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
+      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} ready={waiting} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
 
       <Tray
         state={state}
@@ -609,7 +629,7 @@ export default function App() {
           about={lesson}
           onClose={() => {
             if (lesson === "stand") act({ state: { ...live.current, standShown: true }, events: [] });
-            setLesson(standNews(live.current) ? "stand" : null);
+            setLesson(lesson === "changed" ? "prep" : standNews(live.current) ? "stand" : null);
           }}
         />
       )}

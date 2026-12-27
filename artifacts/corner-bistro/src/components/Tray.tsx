@@ -1,5 +1,5 @@
 import { CHAINS, GENS, STAND_LEVEL, ITEMS, lowName as low, NAMES, chainFrom, deviceMatches, nextInChain, unlockLevel, usedIn } from "../game/content";
-import { advise, canMake, canPour, isKnown, needs, orderReady, parts, shelved } from "../game/engine";
+import { advise, canMake, canPour, isKnown, needs, orderReady, parts, readyIn, shelved } from "../game/engine";
 import type { GameState, Piece } from "../game/engine";
 import { Art } from "./Art";
 
@@ -18,6 +18,9 @@ interface Props {
   onFocus: (gen: string, chain: string) => void;
 }
 
+/** The picture that stands for a merge line, where its second step would not say much. */
+export const CHAIN_ICON: Record<string, string> = { bean: "bean1", flour: "flour1", milk: "milk1", salad: "salad4", root: "root3", sauce: "tomsauce", spice: "spice1", egg: "egg1", orchard: "apple", green: "green4", nut: "nut1", cured: "cured1", fine: "fine2" };
+
 /** "ham, cheese and egg" */
 const listOf = (ids: string[]) => ids.map(low).join(", ").replace(/, ([^,]*)$/, " and $1");
 
@@ -27,7 +30,7 @@ function tip(s: GameState, have: Record<string, number>): string {
   if (s.served >= 2) return "Tap a customer to see how their dish is made.";
   const next = advise(s);
   if (next?.kind === "insert") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
-  if (next?.kind === "combine") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
+  if (next?.kind === "start") return `Tap the ${low(s.board[next.squares[0]]!.id)} to make ${low(next.id)}.`;
   if (next?.kind === "take") return `Tap the ${low(s.board[next.squares[0]]!.id)}, then Take out.`;
   if (next?.kind === "empty") return `Tap the ${low(s.board[next.squares[0]]!.id)} to empty it.`;
   if (next) {
@@ -41,7 +44,13 @@ function tip(s: GameState, have: Record<string, number>): string {
 function missing(s: GameState, p: Piece): string | null {
   const matches = deviceMatches(p.id, p.hold!, id => canMake(s, id));
   const { make } = needs(s);
-  const r = matches.find(m => make.has(m.out)) ?? (matches.length === 1 ? matches[0] : undefined);
+  const bigger = matches.filter(m => m.inputs.length > p.hold!.length);
+  const now = readyIn(p, id => canMake(s, id));
+  const r = bigger.find(m => make.has(m.out)) ?? (bigger.length === 1 && !now ? bigger[0] : undefined);
+  if (now) {
+    const full = `Tap for ${low(now)}, or add ${r ? listOf(r.inputs.filter(i => !p.hold!.includes(i))) : "more"}.`;
+    return full.length > 56 ? `Tap for ${low(now)}, or add more.` : full;
+  }
   if (!r) return null;
   const add = `Add ${listOf(r.inputs.filter(i => !p.hold!.includes(i)))}`, whole = `${add} for ${low(r.out)}.`;
   return whole.length > 56 ? add + "." : whole;
@@ -53,7 +62,7 @@ function purpose(s: GameState, id: string): string {
   if (canPour(s, id) && make.has("glass1")) return "Tap it to empty it: a bowl takes two bottles";
   if (id === "glass1") return "Merge two for a mixing bowl";
   if (id === "glass3") return "Put the parts of a fancy cake on it";
-  if (id === "glass2") return make.has("glass3") ? "Merge two for a cake stand" : s.level < STAND_LEVEL ? "Drop in flour, milk and an egg" : "For dough, or merge two for a cake stand";
+  if (id === "glass2") return make.has("glass3") ? "Merge two for a cake stand" : s.level < STAND_LEVEL ? "For dough, pastry or cake batter" : "For dough, or merge two for a cake stand";
   const wanted = keep.get(id);
   const next = nextInChain(id);
   const known = usedIn(id, x => isKnown(s, x)).map(r => unlockLevel(r.out));
@@ -82,7 +91,7 @@ export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSpl
         {chains.length > 1 && <div className="chips">
           <button className={focus ? "" : "on"} onClick={() => onFocus(gen.id, "")}>Any</button>
           {chains.map(c => (
-            <button key={c} className={focus === c ? "on" : ""} onClick={() => onFocus(gen.id, c)} aria-label={`Only ${CHAINS[c].name}`}><Art id={`${c}${["bean", "flour", "milk"].includes(c) ? 1 : 2}`} /></button>
+            <button key={c} className={focus === c ? "on" : ""} onClick={() => onFocus(gen.id, c)} aria-label={`Only ${CHAINS[c].name}`}><Art id={CHAIN_ICON[c] ?? CHAINS[c].items[1]} /></button>
           ))}
         </div>}
       </>
@@ -90,7 +99,7 @@ export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSpl
   } else if (p && (def?.kind === "device" || p.hold?.length)) {
     const add = p.hold?.length ? missing(state, p) : null;
     const room = state.board.some(x => !x);
-    const line = p.cook ? (room ? `Making ${low(p.cook)}. Tap to finish now.` : `${ITEMS[p.cook].name} is ready. Free a square for it.`) : add ?? (p.hold?.length ? `Has ${listOf(p.hold)}. Needs more.` : learning ? tip(state, have) : "Drop ingredients on it");
+    const line = p.cook ? (room ? `Making ${low(p.cook)}. Tap to finish now.` : `${ITEMS[p.cook].name} is ready. Free a square for it.`) : add ?? (p.hold?.length ? `Has ${listOf(p.hold)}. Add more.` : learning ? tip(state, have) : "Drop ingredients on it");
     body = (
       <>
         <div className={"words" + (line.length > 36 ? " tight" : "")}>

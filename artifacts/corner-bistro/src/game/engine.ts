@@ -1,7 +1,7 @@
 // The rules, as pure functions: each takes a state and returns a new one plus
 // the events that happened, which the screen turns into sound and movement.
 // There is deliberately no clock in here: nothing recharges, spoils or expires.
-import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, NAMES, RECIPE_FOR, MAX_UNLOCK, chainFrom, recipeWith, deviceMatches, effort, handRecipe, PUZZLE_DISHES, isVessel, newAt, nextInChain, related, unlockLevel } from "./content.ts";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, NAMES, RECIPE_FOR, MAX_UNLOCK, chainFrom, recipeWith, deviceMatches, effort, PUZZLE_DISHES, isVessel, newAt, nextInChain, orderedFrom, related, unlockLevel } from "./content.ts";
 import type { Recipe } from "./content.ts";
 import { fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 
@@ -38,7 +38,7 @@ export interface Order {
 }
 
 export interface GameState {
-  v: 2;
+  v: 3;
   board: (Piece | null)[];
   storage: Piece[];
   storageCap: number;
@@ -76,6 +76,8 @@ export interface GameState {
   riddleIn: number;
   /** The player has been told about cake stands. */
   standShown?: boolean;
+  /** Dishes from an earlier version that the player had already, though their level now comes later. */
+  kept?: string[];
   nextUid: number;
 }
 
@@ -118,6 +120,8 @@ export type GameEvent =
   | { t: "refuse"; at: number; device: string; food: string }
   /** These go together, but not until a later level. */
   | { t: "later"; id: string; level: number }
+  /** These two go together, on the prep station. */
+  | { t: "together"; a: string; b: string }
   | { t: "sold"; id: string; coins: number }
   | { t: "thaw"; at: number }
   | { t: "regular"; fav: number }
@@ -176,7 +180,9 @@ function make(s: GameState, id: string): Piece {
 }
 
 /** Can this be cooked now? Its recipe is known and its level has come. */
-export const canMake = (s: GameState, id: string): boolean => isKnown(s, id) && unlockLevel(id) <= s.level;
+export const canMake = (s: GameState, id: string): boolean => isKnown(s, id) && (unlockLevel(id) <= s.level || !!s.kept?.includes(id));
+/** Can a customer order it now? */
+export const onMenu = (s: GameState, id: string): boolean => ITEMS[id].serve && canMake(s, id) && (orderedFrom(id) <= s.level || !!s.kept?.includes(id));
 
 /** Put a new fixture on the board, or in storage (even over its limit) when there is no room. True if it was stored. */
 function placeFixture(s: GameState, id: string, near: number): boolean {
@@ -264,7 +270,7 @@ export function needs(s: GameState, orders: Order[] = s.orders): Needs {
     } else if (def.chain) out.chains.set(def.chain, Math.max(def.tier!, out.chains.get(def.chain) ?? 0));
     else {
       out.make.add(id);
-      const recipe = recipeWith(id, loose);
+      const recipe = recipeWith(id, loose, started as Piece[]);
       // Wanted twice: the first one had the pick of what is there.
       if (!out.plan.has(id)) out.plan.set(id, recipe);
       const { via, inputs } = recipe;
@@ -291,7 +297,7 @@ export function needs(s: GameState, orders: Order[] = s.orders): Needs {
 
 export function newGame(rng: Rng = Math.random): GameState {
   const s: GameState = {
-    v: 2,
+    v: 3,
     board: Array(CELLS).fill(null),
     storage: [],
     storageCap: START_STORAGE,
@@ -318,17 +324,18 @@ export function newGame(rng: Rng = Math.random): GameState {
     riddleIn: 1,
     nextUid: 1,
   };
-  s.board[2 * COLS + 2] = make(s, "g-coffee");
-  s.board[2 * COLS + 4] = make(s, "d-coffee");
+  s.board[2 * COLS + 1] = make(s, "g-coffee");
+  s.board[2 * COLS + 3] = make(s, "d-coffee");
+  s.board[2 * COLS + 5] = make(s, "d-board");
   fillOrders(s, rng);
   return s;
 }
 
 /** Most effort an order in this seat may ask for: seat 0 is always quick. */
 function seatLimit(seat: number, level: number): [min: number, max: number] {
-  if (seat === 0) return [0, Math.min(10, 5 + level)];
-  if (seat % 2 === 1) return [3, Math.min(24, 8 + level * 2)];
-  return [Math.min(8, 2 + level), Math.min(60, 14 + level * 3)];
+  if (seat === 0) return [0, Math.min(12, 5 + level)];
+  if (seat % 2 === 1) return [3, Math.min(30, 8 + level * 2)];
+  return [Math.min(10, 2 + level), Math.min(70, 14 + level * 3)];
 }
 
 /** The secret dish this person could ask for next, or -1: the second only once the first is solved. */
@@ -351,12 +358,12 @@ function nextPerson(s: GameState, rng: Rng): number {
 export const RIDDLE_LEVEL = 4;
 
 /** Every dish the kitchen can turn out now. */
-export const menuFor = (s: GameState): string[] => FOODS.filter(f => isDish(f.id) && canMake(s, f.id)).map(f => f.id);
+export const menuFor = (s: GameState): string[] => FOODS.filter(f => isDish(f.id) && onMenu(s, f.id)).map(f => f.id);
 
 function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): Order {
   const [min, max] = seatLimit(seat, s.level);
   const taken = new Set([...s.orders.flatMap(o => o.items), ...avoid]);
-  const all = FOODS.filter(f => f.serve && canMake(s, f.id) && effort(f.id) <= max);
+  const all = FOODS.filter(f => onMenu(s, f.id) && effort(f.id) <= max);
   const fresh = all.filter(f => !taken.has(f.id));
   const base = fresh.length ? fresh : all;
   const inRange = base.filter(f => effort(f.id) >= min);
@@ -365,12 +372,12 @@ function makeOrder(s: GameState, seat: number, rng: Rng, avoid: string[] = []): 
   const coffees = new Set(pool.filter(f => f.shelf === "coffee").map(f => f.id));
   const drinks = Math.min(1, (0.3 * (pool.length - coffees.size)) / Math.max(1, coffees.size));
   const weight = (f: { id: string }) =>
-    (s.recent.includes(f.id) ? 0.15 : 1) * (coffees.has(f.id) ? drinks : 1) * (s.level > 1 && unlockLevel(f.id) >= s.level - 1 ? 2.5 : 1) * (s.seen.includes(f.id) ? 1 : 1.6);
+    (s.recent.includes(f.id) ? 0.15 : 1) * (coffees.has(f.id) ? drinks : 1) * (s.level > 1 && orderedFrom(f.id) >= s.level - 1 ? 2.5 : 1) * (s.seen.includes(f.id) ? 1 : 1.6);
   const person = nextPerson(s, rng);
   // Something new is ordered by name before long, so that winning it means something.
   const news = s.justWon.find(id => canMake(s, id) && !taken.has(id) && effort(id) <= max);
   // Regulars often have the dish you worked out for them.
-  const usual = FAVOURITES.filter(f => f.person === person && isKnown(s, f.dish) && !taken.has(f.dish) && effort(f.dish) <= max).map(f => f.dish);
+  const usual = FAVOURITES.filter(f => f.person === person && onMenu(s, f.dish) && !taken.has(f.dish) && effort(f.dish) <= max).map(f => f.dish);
   const first = news ? news : usual.length && rng() < 0.4 ? usual[Math.floor(rng() * usual.length)] : pick(pool, weight, rng).id;
   // Now and then a craving instead of a name. Never the first table, which always has something simple.
   if (news) s.justWon = s.justWon.filter(id => id !== news);
@@ -472,7 +479,7 @@ export function serve(state: GameState, uid: number, rng: Rng = Math.random): Re
     }
     const coins = 20 + s.level * 5;
     s.coins += coins;
-    const dishes = newAt(s.level);
+    const dishes = newAt(s.level).filter(id => !s.kept?.includes(id));
     // Two of them are asked for by name soon. More would crowd out the riddles; the rest come up often anyway while they are new.
     const first = [...dishes].sort(() => rng() - 0.5).slice(0, 2);
     s.justWon = [...s.justWon, ...first].slice(-12);
@@ -498,15 +505,15 @@ export function serve(state: GameState, uid: number, rng: Rng = Math.random): Re
 
 /** Chance of each step (1, 2, 3, ...) by generator level. */
 export const GEN_ODDS: number[][] = [
-  [1],
-  [0.6, 0.4],
-  [0.35, 0.4, 0.25],
-  [0.2, 0.35, 0.45],
-  [0.1, 0.25, 0.4, 0.25],
-  [0.05, 0.15, 0.4, 0.4],
-  [0, 0.1, 0.3, 0.4, 0.2],
-  [0, 0, 0.2, 0.5, 0.3],
-  [0, 0, 0.1, 0.4, 0.5],
+  [0.7, 0.3],
+  [0.45, 0.35, 0.2],
+  [0.25, 0.35, 0.3, 0.1],
+  [0.1, 0.25, 0.35, 0.2, 0.1],
+  [0, 0.15, 0.35, 0.3, 0.15, 0.05],
+  [0, 0.05, 0.25, 0.35, 0.25, 0.1],
+  [0, 0, 0.15, 0.3, 0.35, 0.2],
+  [0, 0, 0.05, 0.25, 0.35, 0.25, 0.1],
+  [0, 0, 0, 0.2, 0.35, 0.3, 0.15],
 ];
 
 /** The furthest step a generator can give, counting from 0: never the last of a longer chain, which is always yours to merge. */
@@ -542,7 +549,7 @@ export function tapGenerator(state: GameState, at: number, rng: Rng = Math.rando
   return { state: s, events };
 }
 
-export type DropKind = "move" | "swap" | "merge" | "combine" | "insert" | "refuse" | "none";
+export type DropKind = "move" | "swap" | "merge" | "insert" | "refuse" | "none";
 
 /** Can this food go in this bowl, with what is in it already? */
 export const fitsIn = (bowl: Piece, food: string, knows: (id: string) => boolean): boolean => deviceMatches(bowl.id, [...(bowl.hold ?? []), food], knows).length > 0;
@@ -551,6 +558,49 @@ export const fitsIn = (bowl: Piece, food: string, knows: (id: string) => boolean
 function mergesTo(s: GameState, a: Piece, b: Piece): string | null {
   const next = nextInChain(a.id);
   return next && !begun(a) && !begun(b) && (!ITEMS[next].tool || canMake(s, next)) ? next : null;
+}
+
+/**
+ * Should this recipe start by itself, or wait in case more goes in? A latte is also the start of a vanilla latte.
+ * It starts when nothing bigger could come of it, or when this is what is wanted and nothing bigger is.
+ */
+export function startsAlone(exact: Recipe, all: Recipe[], wanted: () => Set<string>): boolean {
+  const bigger = all.filter(r => r.inputs.length > exact.inputs.length);
+  if (!bigger.length) return true;
+  const want = wanted();
+  return want.has(exact.out) && !bigger.some(r => want.has(r.out));
+}
+
+/** What a device, bowl or stand that is waiting for more could make as it is. */
+export function readyIn(p: Piece | null, knows: (id: string) => boolean): string | null {
+  return p?.hold?.length && !p.cook ? deviceMatches(p.id, p.hold, knows).find(r => r.inputs.length === p.hold!.length)?.out ?? null : null;
+}
+
+/** Set a device going, or turn a full bowl into what was mixed in it. Changes `s` in place. */
+function begin(s: GameState, at: number, out: string, events: GameEvent[]) {
+  const device = s.board[at]!;
+  if (isVessel(device.id)) {
+    // Mixed on the spot, and the bowl is used up.
+    const piece = make(s, out);
+    s.board[at] = piece;
+    events.push({ t: "combine", uid: piece.uid, at, id: out });
+    discover(s, out, events);
+    return;
+  }
+  device.hold = [];
+  device.cook = out;
+  device.batch = s.nextUid++;
+  events.push({ t: "cook", at });
+}
+
+/** Make what is in here as it is, without adding anything. */
+export function start(state: GameState, at: number): Result {
+  const out = readyIn(state.board[at], id => canMake(state, id));
+  if (!out) return none(state);
+  const s = clone(state);
+  const events: GameEvent[] = [];
+  begin(s, at, out, events);
+  return { state: s, events };
 }
 
 /** What dropping the piece at `from` onto `to` would do. Also used to light up targets while dragging. */
@@ -566,7 +616,7 @@ export function dropKind(s: GameState, from: number, to: number): DropKind {
     if (ITEMS[b.id].kind === "device" || (isVessel(b.id) && !isVessel(a.id))) {
       const contents = b.cook ? [] : b.hold ?? [];
       return deviceMatches(b.id, [...contents, a.id], id => canMake(s, id)).length ? "insert" : "refuse";
-    } else if (handRecipe(a.id, b.id, id => canMake(s, id))) return "combine";
+    }
   }
   return "swap";
 }
@@ -583,11 +633,12 @@ export function drop(state: GameState, from: number, to: number): Result {
     s.board[to] = a;
     s.board[from] = b;
     events.push({ t: "move" });
-    const later = b && (handRecipe(a.id, b.id, x => !ITEMS[x].secret && !ITEMS[x].puzzle)?.out
-      ?? (a.id === b.id && !begun(a) && !begun(b) ? nextInChain(a.id) : null));
+    const later = b && a.id === b.id && !begun(a) && !begun(b) ? nextInChain(a.id) : null;
     if (later) events.push({ t: "later", id: later, level: unlockLevel(later) });
-  } else if (kind === "merge" || kind === "combine") {
-    const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, x => canMake(s, x))!.out;
+    // Food dropped on food it goes with: say where that is done.
+    else if (b && deviceMatches("d-board", [a.id, b.id], id => canMake(s, id)).length) events.push({ t: "together", a: a.id, b: b.id });
+  } else if (kind === "merge") {
+    const id = nextInChain(a.id)!;
     const piece = make(s, id);
     s.board[from] = null;
     s.board[to] = piece;
@@ -608,19 +659,9 @@ export function drop(state: GameState, from: number, to: number): Result {
     const device = s.board[to]!;
     device.hold = [...(device.hold ?? []), food];
     events.push({ t: "insert", at: to, id: food });
-    const match = deviceMatches(device.id, device.hold, id => canMake(s, id)).find(r => r.inputs.length === device.hold!.length);
-    if (match && isVessel(device.id)) {
-      // Mixed on the spot, and the bowl is used up.
-      const piece = make(s, match.out);
-      s.board[to] = piece;
-      events.push({ t: "combine", uid: piece.uid, at: to, id: match.out });
-      discover(s, match.out, events);
-    } else if (match) {
-      device.hold = [];
-      device.cook = match.out;
-      device.batch = s.nextUid++;
-      events.push({ t: "cook", at: to });
-    }
+    const all = deviceMatches(device.id, device.hold, id => canMake(s, id));
+    const match = all.find(r => r.inputs.length === device.hold!.length);
+    if (match && startsAlone(match, all, () => needs(state).make)) begin(s, to, match.out, events);
   }
   return { state: s, events };
 }
@@ -675,15 +716,13 @@ export function emptyDevice(state: GameState, at: number): Result {
   return { state: s, events };
 }
 
-/** What a piece comes apart into: two of the step below, or the two foods it was put together from. */
+/** What a piece comes apart into: two of the step below. */
 export function parts(id: string): [string, string] | null {
   const { chain, tier } = ITEMS[id];
-  if (chain) return tier! > 1 ? [CHAINS[chain].items[tier! - 2], CHAINS[chain].items[tier! - 2]] : null;
-  const r = RECIPE_FOR[id];
-  return r?.via === "hand" && r.inputs.length === 2 ? [r.inputs[0], r.inputs[1]] : null;
+  return chain && tier! > 1 ? [CHAINS[chain].items[tier! - 2], CHAINS[chain].items[tier! - 2]] : null;
 }
 
-/** Undo a merge, or a combination made by hand. */
+/** Undo a merge. */
 export function split(state: GameState, at: number): Result {
   const into = state.board[at] && !state.board[at]!.hold?.length ? parts(state.board[at]!.id) : null;
   if (!into) return none(state);
@@ -860,7 +899,7 @@ export function buy(state: GameState, key: string, rng: Rng = Math.random): Resu
 export interface Advice {
   /** The piece to pick up, and where to drop it. */
   squares: [number, number];
-  kind: "insert" | "combine" | "merge" | "empty" | "take";
+  kind: "insert" | "start" | "merge" | "empty" | "take";
   /** What it leads to. */
   id: string;
 }
@@ -872,7 +911,6 @@ export function advise(s: GameState): Advice | null {
   const spare = stock(s);
   for (const o of s.orders) for (const i of o.items) if (spare[i]) spare[i] -= 1;
   const find = (id: string) => (spare[id] ? s.board.findIndex(p => p?.id === id) : -1);
-  const twoOf = (id: string) => ((spare[id] ?? 0) < 2 ? [-1, -1] : [...s.board.flatMap((p, i) => (p?.id === id ? [i] : [])), -1]);
   let blocked: Advice | null = null;
   // Taking food out needs a free square.
   const room = s.board.some(p => !p);
@@ -894,17 +932,14 @@ export function advise(s: GameState): Advice | null {
       if (from >= 0) return { squares: [from, from], kind: "empty", id };
       continue;
     }
-    if (r.via === "hand") {
-      const [a, b] = r.inputs[0] === r.inputs[1] ? twoOf(r.inputs[0]) : r.inputs.map(find);
-      if (a >= 0 && b >= 0) return { squares: [a, b], kind: "combine", id };
-      continue;
-    }
     for (let at = 0; at < CELLS; at++) {
       const d = s.board[at];
       if (d?.id !== r.via || d.cook || !(d.hold ?? []).every(h => r.inputs.includes(h))) continue;
       const left = r.inputs.filter(i => !d.hold?.includes(i));
+      // All in, and only waiting to hear that nothing more is coming.
+      if (!left.length) return { squares: [at, at], kind: "start", id };
       const ready = left.map(find);
-      if (ready.length && ready.every(x => x >= 0)) return { squares: [ready[0], at], kind: "insert", id };
+      if (ready.every(x => x >= 0)) return { squares: [ready[0], at], kind: "insert", id };
     }
     // Everything is there, but something else is in the way.
     const at = s.board.findIndex(d => d?.id === r.via && !d.cook && !isVessel(d.id) && d.hold?.length && !d.hold.every(h => r.inputs.includes(h)));
@@ -938,8 +973,8 @@ export function stepNeeds(fav: number, step: number): { foods: string[]; via: st
   return { foods: r.inputs.filter(i => ITEMS[i].secret === undefined), via: r.via };
 }
 
-/** Never part of a secret dish, and there are too many to leave in: the longer coffees, and what the chef's counter turns out. */
-const finished = (id: string): boolean => ["d-chef", "glass3"].includes(RECIPE_FOR[id]?.via) || (ITEMS[id].shelf === "coffee" && !["espresso", "latte", "cappuccino", "mocha", "hotchoc"].includes(id));
+/** Never part of a secret dish, and there are too many to leave in: what the prep station, the cake stand and the blender turn out. */
+const finished = (id: string): boolean => !ITEMS[id].chain && ["d-board", "glass3", "d-blender"].includes(RECIPE_FOR[id]?.via);
 
 /** Everything that could go in: any food the kitchen can make, except parts of secret dishes. */
 export function pantryFor(s: GameState): string[] {

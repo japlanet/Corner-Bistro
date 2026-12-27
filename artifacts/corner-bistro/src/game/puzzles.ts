@@ -1,12 +1,12 @@
 // Board puzzles: a small fixed set of pieces, one dish to make from them, no generators.
 //
-// Frozen pieces can be seen but not moved. Dropping a match (or the other half of a
-// by-hand recipe) onto one thaws it. Hidden squares show what they hold, still frozen,
-// once a piece next to them has thawed. The boards themselves are in puzzle-data.ts,
+// Frozen pieces can be seen but not moved. Dropping a match onto one thaws
+// it. Hidden squares show what they hold, still frozen, once a piece next to them has thawed. The boards themselves are in puzzle-data.ts,
 // made and checked by tools/make-puzzles.mjs.
 
 import type { Recipe } from "./content.ts";
-import { ITEMS, PUZZLE_DISHES, RECIPES, RECIPE_FOR, deviceMatches, handRecipe, isVessel, nextInChain, partsFor, unlockLevel } from "./content.ts";
+import { ITEMS, PUZZLE_DISHES, RECIPES, RECIPE_FOR, deviceMatches, isVessel, nextInChain, partsFor, unlockLevel } from "./content.ts";
+import { readyIn, startsAlone } from "./engine.ts";
 import type { DropKind, GameEvent, Piece } from "./engine.ts";
 import { PUZZLE_DATA } from "./puzzle-data.ts";
 
@@ -40,11 +40,8 @@ function merges(p: Puzzle, id: string): string | null {
   return next && (!ITEMS[next].tool || [...partsOf(p.dish)].some(x => ITEMS[x].tool && ITEMS[x].tier! >= ITEMS[next].tier!)) ? next : null;
 }
 
-/** What thaws a frozen piece here: its match, something it combines with, or nothing. */
-export function thawedBy(p: Puzzle, id: string): "match" | "combine" | null {
-  if (merges(p, id)) return "match";
-  return RECIPES.some(r => r.via === "hand" && r.inputs.includes(id) && knowsFor(p)(r.out)) ? "combine" : null;
-}
+/** Can a frozen piece like this be thawed here? Only by its match. */
+export const thaws = (p: Puzzle, id: string): boolean => !!merges(p, id);
 
 export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: number): Exclude<DropKind, "refuse"> {
   const a = board[from];
@@ -58,7 +55,7 @@ export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: 
     if (isVessel(a.id) && !b.ice && ITEMS[b.id].kind === "food" && deviceMatches(a.id, [...(a.hold ?? []), b.id], knows).length) return "insert";
     if (ITEMS[b.id].kind === "device" || (isVessel(b.id) && !b.ice)) {
       if (deviceMatches(b.id, [...(b.hold ?? []), a.id], knows).length) return "insert";
-    } else if (handRecipe(a.id, b.id, knows)) return "combine";
+    }
   }
   return b.ice ? "none" : "swap";
 }
@@ -77,13 +74,39 @@ function nearestFree(board: PuzzleBoard, from: number, cols: number): number {
 
 export interface PuzzleResult { board: PuzzleBoard; events: GameEvent[]; solved: boolean }
 
+/** A number no piece has, not even one inside a device. */
+const fresh = (board: PuzzleBoard): number => 1000 + Math.max(0, ...board.map(x => x?.uid ?? 0));
+
+/** What is in this bowl or device becomes a dish. Changes `board` in place. */
+function finish(p: Puzzle, board: PuzzleBoard, at: number, out: string, events: GameEvent[]): string {
+  const uid = fresh(board), device = board[at]!;
+  if (isVessel(device.id)) {
+    board[at] = { uid, id: out };
+    events.push({ t: "combine", uid, at, id: out });
+  } else {
+    device.hold = [];
+    const to = nearestFree(board, at, p.cols);
+    board[to] = { uid, id: out };
+    events.push({ t: "cooked", uid, from: at, to, id: out });
+  }
+  return out;
+}
+
+/** What a tap on this would make, without adding more. */
+export const puzzleReady = (p: Puzzle, piece: Piece | null): string | null => readyIn(piece, knowsFor(p));
+export function puzzleStart(p: Puzzle, before: PuzzleBoard, at: number): PuzzleResult {
+  const out = puzzleReady(p, before[at]);
+  if (!out) return { board: before, events: [{ t: "nope" }], solved: false };
+  const board = structuredClone(before), events: GameEvent[] = [];
+  return { board, events, solved: finish(p, board, at, out, events) === p.dish };
+}
+
 export function puzzleDrop(p: Puzzle, before: PuzzleBoard, from: number, to: number): PuzzleResult {
   const kind = puzzleDropKind(p, before, from, to);
   if (kind === "none") return { board: before, events: [{ t: "nope" }], solved: false };
   const board = structuredClone(before);
   const events: GameEvent[] = [];
   const knows = knowsFor(p);
-  const fresh = () => Math.max(0, ...board.map(x => x?.uid ?? 0), ...before.map(x => x?.uid ?? 0)) + 1;
   const a = board[from]!;
   const b = board[to];
   let made = "";
@@ -99,24 +122,12 @@ export function puzzleDrop(p: Puzzle, before: PuzzleBoard, from: number, to: num
     const device = scoop ? (board[to] = a) : b!;
     device.hold = [...(device.hold ?? []), food];
     events.push({ t: "insert", at: to, id: food });
-    const match = deviceMatches(device.id, device.hold, knows).find(r => r.inputs.length === device.hold!.length);
-    if (match && isVessel(device.id)) {
-      made = match.out;
-      const uid = fresh();
-      board[to] = { uid, id: made };
-      events.push({ t: "combine", uid, at: to, id: made });
-    } else if (match) {
-      device.hold = [];
-      made = match.out;
-      // The square the last ingredient came from is always free.
-      const at = nearestFree(board, to, p.cols);
-      const uid = fresh();
-      board[at] = { uid, id: made };
-      events.push({ t: "cooked", uid, from: to, to: at, id: made });
-    }
+    const all = deviceMatches(device.id, device.hold, knows);
+    const match = all.find(r => r.inputs.length === device.hold!.length);
+    if (match && startsAlone(match, all, () => partsOf(p.dish))) made = finish(p, board, to, match.out, events);
   } else {
-    made = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, knows)!.out;
-    const uid = fresh();
+    made = nextInChain(a.id)!;
+    const uid = fresh(board);
     board[from] = null;
     board[to] = { uid, id: made };
     events.push({ t: kind, uid, at: to, id: made });
@@ -168,39 +179,31 @@ function partsOf(id: string, out = new Set<string>()): Set<string> {
   return out;
 }
 
-/** The recipes that matter to a puzzle: those leading to its dish, and by-hand ones by what they take. Worked out once, since a hint looks at thousands of positions. */
-interface Useful { parts: Recipe[]; byHand: Map<string, [Recipe, string][]> }
-const useful = new Map<string, Useful>();
-function usefulFor(p: Puzzle): Useful {
+/** The recipes that lead to a puzzle's dish. Worked out once, since a hint looks at thousands of positions. */
+const useful = new Map<string, Recipe[]>();
+function usefulFor(p: Puzzle): Recipe[] {
   const old = useful.get(p.dish);
   if (old) return old;
   const knows = knowsFor(p), parts = partsOf(p.dish);
-  const out: Useful = { parts: RECIPES.filter(r => knows(r.out) && parts.has(r.out)), byHand: new Map() };
-  for (const r of RECIPES) if (r.via === "hand" && knows(r.out))
-    for (const [a, b] of new Map([r.inputs, [...r.inputs].reverse()] as [string, string][])) out.byHand.set(b, [...(out.byHand.get(b) ?? []), [r, a]]);
+  const out = RECIPES.filter(r => knows(r.out) && parts.has(r.out));
   useful.set(p.dish, out);
   return out;
 }
 
-/** Moves worth considering: merges, and recipes that lead towards the dish or thaw something. */
+/** Moves worth considering: merges, and recipes that lead towards the dish. */
 export function stepsFrom(p: Puzzle, pos: Pos, devices: Set<string>): Step[] {
   const out: Step[] = [];
   const count = new Map<string, number>();
   for (const id of pos.loose) count.set(id, (count.get(id) ?? 0) + 1);
-  const { parts, byHand } = usefulFor(p);
   const shown = [...pos.ice].filter(([, x]) => !x.hidden);
   for (const [id, n] of count) {
     const next = merges(p, id);
     if (!next) continue;
-    if (n > 1) out.push({ foods: [id, id], via: "hand", out: next });
-    for (const [at, x] of shown) if (x.id === id) out.push({ foods: [id, id], via: "hand", out: next, at });
+    if (n > 1) out.push({ foods: [id, id], via: "merge", out: next });
+    for (const [at, x] of shown) if (x.id === id) out.push({ foods: [id, id], via: "merge", out: next, at });
   }
-  for (const [at, x] of shown) for (const [r, a] of byHand.get(x.id) ?? []) if (count.has(a)) out.push({ foods: [a, x.id], via: "hand", out: r.out, at });
-  for (const r of parts) {
-    if (r.via === "hand") {
-      if (r.inputs.every(i => (count.get(i) ?? 0) >= r.inputs.filter(y => y === i).length)) out.push({ foods: r.inputs, via: "hand", out: r.out });
-    } else if ((devices.has(r.via) || (isVessel(r.via) && count.has(r.via))) && r.inputs.every(i => count.has(i))) out.push({ foods: r.inputs, via: r.via, out: r.out });
-  }
+  for (const r of usefulFor(p))
+    if ((devices.has(r.via) || (isVessel(r.via) && count.has(r.via))) && r.inputs.every(i => count.has(i))) out.push({ foods: r.inputs, via: r.via, out: r.out });
   return out;
 }
 
@@ -251,18 +254,21 @@ export interface Hint {
   squares: number[];
   /** The device on this square has to be emptied before the move can be made. */
   takeOut?: number;
+  /** Everything is in, and a tap starts it. */
+  start?: boolean;
 }
 
 /** How to show the next move of an answer on the board as it stands. */
 export function hintFor(board: PuzzleBoard, step: Step): Hint {
   const need = step.at === undefined ? [...step.foods] : step.foods.slice(0, 1);
   const squares = step.at === undefined ? [] : [step.at];
-  const device = step.via === "hand" ? -1 : board.findIndex(x => x?.id === step.via && !x.ice);
+  const device = step.via === "merge" ? -1 : board.findIndex(x => x?.id === step.via && !x.ice);
   for (const held of board[device]?.hold ?? []) {
     const i = need.indexOf(held);
     if (i < 0) return { squares: [device], takeOut: device };
     need.splice(i, 1);
   }
+  if (device >= 0 && !need.length) return { squares: [device], start: true };
   for (const f of need) {
     const free = (n: number) => board[n]?.id === f && !board[n]!.ice && !squares.includes(n);
     const i = board.findIndex((x, n) => free(n) && !x!.hold?.length);

@@ -4,9 +4,10 @@ import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, visitsToA
 import type { GameEvent, GameState, Secret, Try } from "../game/engine";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
+import { CHAIN_ICON } from "./Tray";
 
 const STEPS = 2;
-const wayName = (via: string) => (via === "hand" ? "By hand" : ITEMS[via].name);
+const wayName = (via: string) => ITEMS[via].name;
 
 /** Every secret dish: who has asked for theirs, how it is going, and who has another one coming. */
 export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav: number) => void }) {
@@ -23,7 +24,7 @@ export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav
         const level = unlockLevel(f.dish);
         const left = Math.max(1, visitsToAsk(i) - (state.visits[f.person] ?? 0));
         const words = secret
-          ? secret.step >= STEPS ? "Solved, and on the menu" : secret.step ? "First step solved" : secret.tries.length ? `${secret.tries.length} ${secret.tries.length === 1 ? "try" : "tries"} so far` : "New: not tried yet"
+          ? secret.step >= STEPS ? (level > state.level ? `Solved. Back on the menu at level ${level}` : "Solved, and on the menu") : secret.step ? "First step solved" : secret.tries.length ? `${secret.tries.length} ${secret.tries.length === 1 ? "try" : "tries"} so far` : "New: not tried yet"
           : level > state.level ? `${i < NAMES.length ? "Asks" : "Asks for another dish"} from level ${level}` : `Serve ${left} more ${left === 1 ? "time" : "times"}${i < NAMES.length ? "" : " for another dish"}`;
         const body = (
           <>
@@ -91,7 +92,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
     return (
       <Panel title={title} onClose={onClose}>
         <div className="hero"><Art id={r.dish} /><b>{ITEMS[r.dish].name}</b></div>
-        <p className="note centre">Solved in {secret.tries.length} {secret.tries.length === 1 ? "try" : "tries"}. Anyone can order it now.</p>
+        <p className="note centre">Solved in {secret.tries.length} {secret.tries.length === 1 ? "try" : "tries"}. {unlockLevel(r.dish) > state.level ? `It is back on the menu at level ${unlockLevel(r.dish)}.` : "Anyone can order it now."}</p>
         <button className="wide go" onClick={() => onRecipe(r.dish)}>See the recipe</button>
       </Panel>
     );
@@ -100,12 +101,12 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
   const out = ruledOut(secret);
   const yes = sure(secret);
   const badWays = new Set(secret.tries.filter(t => t.step === secret.step && !t.viaRight).map(t => t.via));
-  const goodWay = secret.tries.find(t => t.step === secret.step && t.viaRight)?.via ?? secret.hints.find(h => h === "hand" || ITEMS[h].kind === "device");
-  const ways = ["hand", ...DEVICES.filter(d => d.level <= state.level && d.id !== "d-chef").map(d => d.id)];
+  const goodWay = secret.tries.find(t => t.step === secret.step && t.viaRight)?.via ?? secret.hints.find(h => ITEMS[h].kind === "device");
+  const ways = DEVICES.filter(d => d.level <= state.level).map(d => d.id);
   const chains = Object.entries(CHAINS).map(([key, c]) => ({ key, name: c.name, ids: c.items.filter(i => pantry.includes(i)) })).filter(c => c.ids.length);
   const groups = [...chains, { key: "made", name: "Made in your kitchen", ids: pantry.filter(i => !ITEMS[i].chain) }].filter(g => shelf === "all" || g.key === shelf);
   const hinted = secret.hints[secret.hints.length - 1];
-  const hintIsWay = hinted === "hand" || (!!hinted && ITEMS[hinted].kind === "device");
+  const hintIsWay = !!hinted && ITEMS[hinted].kind === "device";
   const pick = (id: string) => setFoods(f => (f.includes(id) ? f.filter(x => x !== id) : f.length < 3 ? [...f, id] : [...f.slice(0, 2), id]));
   const last = secret.tries[0];
   const same = last && last.step === secret.step && last.via === via && last.foods.length === foods.length && last.foods.every(f => foods.includes(f));
@@ -120,7 +121,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
             <b>{ITEMS[r.dish].name}</b>
             <p className="says" aria-live="polite" key={secret.tries.length + secret.hints.length}>
               “{told && hinted
-                ? hintIsWay ? `Here's a hint: ${hinted === "hand" ? "put it together by hand" : `use the ${lowName(hinted)}`}.` : `Here's a hint: ${lowName(hinted)} goes in.`
+                ? hintIsWay ? `Here's a hint: use the ${lowName(hinted)}.` : `Here's a hint: ${lowName(hinted)} goes in.`
                 : last && last.step === secret.step
                   ? reaction(fav, last)
                   : secret.step
@@ -139,18 +140,18 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
         <div className="ways">
           {ways.map(v => (
             <button key={v} className={(v === via ? "on" : "") + (badWays.has(v) ? " no" : "") + (v === goodWay ? " yes" : "")} onClick={() => setVia(v)} aria-pressed={v === via} aria-label={wayName(v) + (badWays.has(v) ? ", ruled out" : v === goodWay ? ", correct" : "")}>
-              {v === "hand" ? <b>By hand</b> : <Art id={v} />}
+              <Art id={v} />
             </button>
           ))}
         </div>
         <button className="wide go" disabled={!foods.length || !via || same} onClick={() => { setTold(false); onTry(foods, via); }}>
-          {!foods.length ? "Choose up to three foods" : !via ? "Choose how to make it" : same ? "Change something and try again" : `Try it: ${via === "hand" ? "by hand" : wayName(via).toLowerCase()}`}
+          {!foods.length ? "Choose up to three foods" : !via ? "Choose how to make it" : same ? "Change something and try again" : `Try it: ${wayName(via).toLowerCase()}`}
         </button>
       </div>
 
       <div className="ways shelf">
         <button className={shelf === "all" ? "on" : ""} onClick={() => setShelf("all")}><b>All</b></button>
-        {chains.map(c => <button key={c.key} className={shelf === c.key ? "on" : ""} onClick={() => setShelf(c.key)} aria-label={c.name}><Art id={c.ids[Math.min(1, c.ids.length - 1)]} /></button>)}
+        {chains.map(c => <button key={c.key} className={shelf === c.key ? "on" : ""} onClick={() => setShelf(c.key)} aria-label={c.name}><Art id={CHAIN_ICON[c.key] ?? c.ids[Math.min(1, c.ids.length - 1)]} /></button>)}
         <button className={shelf === "made" ? "on" : ""} onClick={() => setShelf("made")}><b>Made foods</b></button>
       </div>
       {groups.map(g => (
@@ -170,7 +171,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
       {!secret.tries.length && <p className="note">Everything you try is kept here. Trying is free and uses nothing up. Foods that can't be in it fade out.</p>}
       {secret.tries.map((t, i) => (
         <div key={secret.tries.length - i} className="noted">
-          <span>{t.foods.map(f => <Art key={f} id={f} />)}<b>→</b>{t.via === "hand" ? <small>by hand</small> : <Art id={t.via} />}</span>
+          <span>{t.foods.map(f => <Art key={f} id={f} />)}<b>→</b><Art id={t.via} /></span>
           <small>{t.step < secret.step ? "First step: " : ""}{reaction(fav, t)}</small>
         </div>
       ))}

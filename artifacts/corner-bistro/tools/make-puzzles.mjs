@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const { CHAINS, ITEMS, PUZZLE_DISHES, RECIPE_FOR, isVessel, partsFor } = await import(path.join(ROOT, "src/game/content.ts"));
-const { layOut, luck, solve, thawedBy } = await import(path.join(ROOT, "src/game/puzzles.ts"));
+const { layOut, luck, solve, thaws } = await import(path.join(ROOT, "src/game/puzzles.ts"));
 
 let seed = 20261226;
 // Each level starts from its own seed, so it comes out the same whichever process makes it.
@@ -50,7 +50,7 @@ function candidate(level) {
     const r = RECIPE_FOR[id];
     const parts = r ? [...partsFor(r)] : Array(2).fill(CHAINS[ITEMS[id].chain].items[ITEMS[id].tier - 2]);
     if (r && isVessel(r.via)) { /* The bowl is one of the parts. */ }
-    else if (r && r.via !== "hand") devices.add(r.via);
+    else if (r) devices.add(r.via);
     else if (rng() < 0.62) frozen.push({ id: parts.splice(Math.floor(rng() * 2), 1)[0], time });
     loose.push(...parts);
   }
@@ -61,10 +61,10 @@ function candidate(level) {
     const c = CHAINS[ITEMS[any([...loose, ...frozen.map(f => f.id)].filter(x => ITEMS[x].chain)) ?? "bean1"].chain];
     if (!c) return null;
     const id = c.items[Math.floor(rng() * Math.min(3, c.items.length))];
-    const thaws = thawedBy({ level, dish }, id);
+    const melts = thaws({ level, dish }, id);
     // A spare stand would do half the work, or sit there frozen for good.
-    if (ITEMS[id].tool && !thaws) continue;
-    if (rng() < 0.5 || !thaws) loose.push(id);
+    if (ITEMS[id].tool && !melts) continue;
+    if (rng() < 0.5 || !melts) loose.push(id);
     else frozen.push({ id, time: 2000 });
   }
   const cells = Array(cols * rows).fill(".");

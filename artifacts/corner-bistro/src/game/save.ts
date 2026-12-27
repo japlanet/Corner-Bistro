@@ -1,5 +1,5 @@
-import { DEVICES, FAVOURITES, GENS, ITEMS, deviceMatches, isVessel, unlockLevel } from "./content.ts";
-import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, fillOrders, finishCooking, isKnown, menuFor, nearestEmpty } from "./engine.ts";
+import { DEVICES, FAVOURITES, GENS, ITEMS, RECIPE_FOR, deviceMatches, isVessel, reachLevel, unlockLevel } from "./content.ts";
+import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, fillOrders, finishCooking, isKnown, menuFor, nearestEmpty, onMenu } from "./engine.ts";
 import { PUZZLES, layOut } from "./puzzles.ts";
 import { CLUES, fitsAll } from "./riddles.ts";
 import type { GameState, Piece } from "./engine.ts";
@@ -10,7 +10,7 @@ const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFin
 
 /** The equipment on a puzzle board: if that changed, so did the puzzle. */
 const gearOf = (b: (Piece | null)[]): string => b.flatMap(c => (c && ITEMS[c.id]?.kind === "device" ? [c.id] : [])).sort().join();
-const isWay = (via: string) => via === "hand" || ITEMS[via]?.kind === "device";
+const isWay = (via: string) => ITEMS[via]?.kind === "device";
 /** Only text naming things this version knows. */
 const knownIds = (list: unknown): string[] => (Array.isArray(list) ? list.filter(i => ITEMS[i]) : []);
 
@@ -18,7 +18,7 @@ const knownIds = (list: unknown): string[] => (Array.isArray(list) ? list.filter
 const RENAMED: Record<string, string> = { flour3: "dough", flour4: "pastry", "g-dairy": "g-cooler", "g-meat": "g-fish" };
 function upgrade(raw: string): GameState {
   const s = JSON.parse(raw.replace(/"(flour3|flour4|g-dairy|g-meat)"/g, (_, id) => `"${RENAMED[id]}"`)) as GameState;
-  s.v = 2;
+  (s as { v: number }).v = 2;
   // Whatever was paid for a stall still counts wherever its ingredients went.
   const lv = (id: string) => Number(s.genLevel?.[id]) || 1;
   s.genLevel = { ...s.genLevel, "g-coffee": Math.max(lv("g-coffee"), lv("g-cooler")), "g-cooler": Math.max(lv("g-cooler"), lv("g-fish")) };
@@ -28,28 +28,93 @@ function upgrade(raw: string): GameState {
   for (const x of Object.values(s.puzzles ?? {})) if (x) { delete x.board; delete x.past; }
   return s;
 }
-/** Was this saved before dough needed a bowl? */
-export function isOldSave(raw: string | null): boolean {
-  try {
-    return JSON.parse(raw ?? "null")?.v === 1;
-  } catch {
-    return false;
+/** Half-made food that version 3 no longer has, and what went into it. */
+const TAKEN_APART: Record<string, string[]> = {
+  rolls: ["dough", "egg1"], pizzabase: ["dough", "salad4"], rawfries: ["root4"], rawrings: ["root2"], rawpie: ["pastry", "fruit1"], rawdumplings: ["flour2", "meat2"],
+  coatedchicken: ["chick3", "flour2"], stock: ["chick1", "root3"], cheesesauce: ["milk4", "milk1"], chouxdough: ["flour2", "milk3", "egg1"], garlicbutter: ["milk3", "spice3"],
+  rawkiev: ["chick3", "flour2", "milk3", "spice3"], eggsroyale: ["buns", "poached", "hollandaise", "smokedsalmon"],
+};
+/** What a second device cost before version 3, less what it costs now: they arrive earlier, so they are cheaper. */
+const CHEAPER: Record<string, number> = { "d-blender": 110, "d-slow": 80, "d-clay": 60, "d-smoker": 60, "d-board": 50, "d-freezer": 40, "d-waffle": 40, "d-steamer": 30, "d-wok": 20, "d-pan": 10, "d-pot": 10 };
+/** Every made part of a dish. */
+const partsBehind = (id: string): string[] => (ITEMS[id].chain ? [] : RECIPE_FOR[id].inputs.filter(i => !ITEMS[i].chain).flatMap(i => [i, ...partsBehind(i)]));
+/** Before version 3 things were put together by hand or on the chef's counter, and popcorn had its own machine. */
+function toPrepStation(s: GameState): GameState {
+  s.v = 3;
+  // The counter and the popper go. What was in them comes back out, and a second one is paid back.
+  const gone: Record<string, number> = { "d-chef": 230, "d-popper": 280 };
+  const inside: string[] = [];
+  const keep = (p: Piece | null): boolean => {
+    if (!p) return true;
+    if (p.id in gone) {
+      inside.push(...(p.hold ?? []), ...(p.cook ? [p.cook] : []));
+      return false;
+    }
+    if (p.id in TAKEN_APART) {
+      inside.push(p.id);
+      return false;
+    }
+    inside.push(...(p.hold ?? []).filter(i => i in TAKEN_APART));
+    if (p.hold) p.hold = p.hold.filter(i => !(i in TAKEN_APART));
+    if (p.cook && p.cook in TAKEN_APART) {
+      inside.push(p.cook);
+      delete p.cook;
+    }
+    return true;
+  };
+  s.board = s.board.map(p => (keep(p) ? p : null));
+  s.storage = s.storage.filter(keep);
+  for (const id of (s.extra ?? [])) s.coins += gone[id] ?? CHEAPER[id] ?? 0;
+  s.nextUid = 1 + Math.max(0, Number(s.nextUid) || 0, ...[...s.board, ...s.storage].map(p => p?.uid ?? 0));
+  for (const id of inside.flatMap(i => TAKEN_APART[i] ?? [i])) {
+    const at = nearestEmpty(s.board, 24), piece: Piece = { uid: s.nextUid++, id };
+    if (at >= 0) s.board[at] = piece;
+    else s.storage.push(piece);
   }
+  // Ingredients moved between stalls, and every puzzle has a new board.
+  s.focus = {};
+  for (const x of Object.values(s.puzzles ?? {})) if (x) { delete x.board; delete x.past; }
+  // The menu is longer, so some dishes now come at a later level. Nobody loses one they have made.
+  s.kept = (s.seen ?? []).filter(id => ITEMS[id]?.serve && !ITEMS[id].chain && !ITEMS[id].secret && !ITEMS[id].puzzle && unlockLevel(id) > s.level && reachLevel(id) <= s.level);
+  s.kept = [...new Set(s.kept.flatMap(id => [id, ...partsBehind(id).filter(i => unlockLevel(i) > s.level)]))];
+  // Regulars' recipes changed, so notes about the old ones would mislead. One that now needs later equipment is asked for again when that is here.
+  s.secrets = s.secrets ?? {};
+  for (const [i, x] of Object.entries(s.secrets)) {
+    const fav = FAVOURITES[Number(i)];
+    if (!fav || !x || x.step >= fav.steps.length) continue;
+    if (unlockLevel(fav.dish) > s.level) delete s.secrets[Number(i)];
+    else Object.assign(x, { tries: [], hints: [] });
+  }
+  return s;
 }
+
+const versionOf = (raw: string | null): number => {
+  try {
+    return Number(JSON.parse(raw ?? "null")?.v) || 0;
+  } catch {
+    return 0;
+  }
+};
+/** Was this saved before dough needed a bowl? */
+export const isOldSave = (raw: string | null): boolean => versionOf(raw) === 1;
+/** Was this saved while food was still put together by hand? */
+export const isHandSave = (raw: string | null): boolean => versionOf(raw) === 1 || versionOf(raw) === 2;
 
 /** Turn saved text back into a game, or null if it is unusable. Unknown items (from another version) are dropped. Equipment the save did not have yet is supplied, and listed in `added`. */
 export function parseSave(raw: string | null, added: string[] = []): GameState | null {
   if (!raw) return null;
   try {
     let s = isOldSave(raw) ? upgrade(raw) : JSON.parse(raw) as GameState;
-    if (s?.v !== 2 || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
+    if (![2, 3].includes(s?.v) || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
     if (![s.coins, s.xp, s.level, s.served, s.nextUid, s.storageCap, s.tables].every(isNum) || s.level < 1) return null;
     if (!Array.isArray(s.orders) || !Array.isArray(s.seen)) return null;
+    if ((s.v as number) === 2) s = toPrepStation(s);
+    s.kept = knownIds(s.kept);
     s.visits = s.visits ?? {};
     s.secrets = Object.fromEntries(
       Object.entries(s.secrets ?? {})
         .filter(([i]) => FAVOURITES[Number(i)])
-        .map(([i, x]) => [i, { step: Math.min(FAVOURITES[Number(i)].steps.length, x.step || 0), tries: (x.tries ?? []).filter(t => t?.foods?.every(f => ITEMS[f]) && isWay(t.via)), hints: (x.hints ?? []).filter(h => ITEMS[h] || h === "hand") }]),
+        .map(([i, x]) => [i, { step: Math.min(FAVOURITES[Number(i)].steps.length, x.step || 0), tries: (x.tries ?? []).filter(t => t?.foods?.every(f => ITEMS[f]) && isWay(t.via)), hints: (x.hints ?? []).filter(h => ITEMS[h]) }]),
     );
     // A half-done puzzle is only kept if it still suits the puzzle of that level.
     s.puzzles = Object.fromEntries(
@@ -73,7 +138,7 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
     s.storage = s.storage.filter(known).map(tidy);
     s.orders = s.orders
       .filter(o => Array.isArray(o?.items))
-      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i]?.serve && isKnown(s, i) && unlockLevel(i) <= s.level), ...(o.riddle ? { riddle: o.riddle.filter(c => CLUES[c]) } : {}) }))
+      .map(o => ({ uid: o.uid, person: o.person % PEOPLE, items: o.items.filter(i => ITEMS[i] && onMenu(s, i)), ...(o.riddle ? { riddle: o.riddle.filter(c => CLUES[c]) } : {}) }))
       .filter(o => (o.riddle ? o.riddle.length : o.items.length));
     // A riddle from before a recipe changed may have lost its last answer.
     const menu = menuFor(s);

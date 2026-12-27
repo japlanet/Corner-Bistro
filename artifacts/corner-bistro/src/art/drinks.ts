@@ -9,7 +9,8 @@ import type { Coffee, Size, Syrup } from "../game/coffee.ts";
 //   cup     blue cup and saucer = single, green mug = decaf, tall paper cup with a plum sleeve = XL
 //   top     black = no milk, a pale foam dome = milk
 //   glass   clear with ice cubes and a straw = iced, opaque with steam = hot
-//   mark    flower = vanilla, amber drips = caramel, nut = hazelnut, striped sweet = peppermint
+//   mark    flower = vanilla, amber drips = caramel, nut = hazelnut, striped sweet = peppermint,
+//           red leaf = maple, pumpkin = pumpkin spice, biscuit man = gingerbread
 const put = (s: S, x: number, y: number, k = 1, a = 0): S => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})">${s}</g>`;
 /** Holds every picture at the same scale, so an XL really is bigger than a single. */
 const FULL = `<path d="M2 1h60v62H2z" fill="none"/>`;
@@ -25,14 +26,17 @@ const FOAM = "#fff3dc";
 const CHOC = "#6b3720";
 const AMBER = "#f5a11a";
 
-// -- the four syrup marks, drawn around 0,0 and about 24 across -------------------
+// -- the syrup marks, drawn around 0,0 and about 24 across -------------------
 const flower: S = [0, 72, 144, 216, 288].map(a => put(p("M0 1C-8.500-2-8.500-13 0-14 8.500-13 8.500-2 0 1z", "#fffad6") + q("M0 0C-5-3-4-8 0-9.500 4-8 5-3 0 0z", "#ffd84a"), 0, 0, 1, a)).join("") + c(0, 0, 3.600, "#ee8f1c");
 /** Runs down from a rim 44 wide whose ends are at -22,0 and 22,0. */
 const drips: S = p("M-22 0C-18 6-8 7 0 7S18 6 22 0c1 6 0 12-3 12s-2-3-4-2c-2 1 0 11-4 11s-3-8-5-8-1 16-5 16-3-14-5-14-1 7-5 7-1-7-4-8-1 4-3 4c-4 0-6-10-6-18z", AMBER) + l("M-18 7v5M-9 11v6M1 11v12M11 11v5", "#ffe39a", 2);
 const hazelnut: S = ne(0, 0, 14.500, 15, "#fff1d2", 0.900) + p("M0-13c3 3 12 5 12 14 0 8-6 12-12 12S-12 9-12 1c0-9 9-11 12-14z", "#b3652b") + p("M-11.500 4c5-4 18-4 23 0-1 6-6 9-11.500 9S-10.500 10-11.500 4z", "#f6d9a4") + l("M-6-3c1-3 3-4 5-6", "#e9ac72", 2.400);
 const mintLeaf = (x: number, y: number, a: number): S => put(p("M0 0C-6-4-6-12 0-16 6-12 6-4 0 0z", "#3fb27f"), x, y, 1, a);
 const candy: S = mintLeaf(-7, -5, -50) + mintLeaf(7, -5, 50) + c(0, 1, 11.500, "#fff") + [0, 90, 180, 270].map(a => put(q("M0 0C1-5 0-8-3-10.400A10.600 10.600 0 0 1 6-8.700C6-5 4-2 0 0z", "#e0293a"), 0, 1, 1, a)).join("");
-const MARK: Record<Syrup, S> = { vanilla: flower, caramel: drips, hazelnut, peppermint: candy };
+const mapleLeaf: S = p("M0-14l4 6 4-2-1 7 6-3 1 5-6 6 1 3-7-1-1 7h-2l-1-7-7 1 1-3-6-6 1-5 6 3-1-7 4 2z", "#d9482b") + l("M0-6V5M-6-1L0 4l6-5", "#ffb27a", 1.700);
+const pumpkin: S = p("M-2-9c-1-3-2-4-4-5l4-3c3 2 4 5 4 8z", "#5e8f3a") + e(-9, 2, 7, 10, "#ef8420") + e(9, 2, 7, 10, "#ef8420") + e(0, 2, 7.500, 11, "#ff9a2e");
+const gingerman: S = p("M0-14c5 0 7 4 6 8l-1 2h7c3 0 4 5 0 6l-5 1 4 7c1 4-4 6-6 3L0 7l-5 6c-2 3-7 1-6-3l4-7-5-1c-4-1-3-6 0-6h7l-1-2c-1-4 1-8 6-8z", "#c07a3a") + dots([[-2.500, -9], [2.500, -9]], 1.300, "#fff") + l("M-3-5.500q3 2.500 6 0M0-1v1M0 3v1M-9-1.500h1M8-1.500h1", "#fff", 1.800);
+const MARK: Record<Syrup, S> = { vanilla: flower, caramel: drips, hazelnut, peppermint: candy, maple: mapleLeaf, "pumpkin spice": pumpkin, gingerbread: gingerman };
 
 // -- cups, glasses and what goes in them -------------------------------------------
 const wisps = (x: number, y: number, k = 1): S => put(l("M-9 10q-4-4 0-8M0 9q-4-4 0-8M9 10q-4-4 0-8", "#b79f90", 2.400, 0.800), x, y, k);
@@ -129,7 +133,6 @@ const affogato = (f: S, f2: S): S =>
 
 const ginger: S = p("M-17 6c-3-6 2-11 7-9-2-6 1-11 5-10 4 0 5 4 4 8 3-2 6-2 8-1 0-5 3-9 7-7 4 1 4 6 1 10 3 5 0 11-6 11-4 0-6-2-8-3-4 6-15 7-18 1z", "#d99a4e") + l("M-9 0c2 1 3 3 3 5M-7-6c2 0 3 0 5-1M1 1c2 1 3 3 3 5M9-3c2 1 3 1 5 0", "#8f5722", 2) + e(-14, 5, 4.200, 5, "#ffe680");
 const spices: S = put(r(-15, -4, 30, 8, 3, "#a8582a") + l("M-11 0H10", "#6b3214", 1.800), 0, 5, 1, -24) + put([0, 60, 120, 180, 240, 300].map(a => put(p("M0 0C-3.500-4-3-8 0-11 3-8 3.500-4 0 0z", "#8a3f1c"), 0, 0, 1, a)).join("") + c(0, 0, 2.400, "#f0b45a"), 2, -4, 0.950);
-const pumpkin: S = p("M-2-9c-1-3-2-4-4-5l4-3c3 2 4 5 4 8z", "#5e8f3a") + e(-9, 2, 7, 10, "#ef8420") + e(9, 2, 7, 10, "#ef8420") + e(0, 2, 7.500, 11, "#ff9a2e");
 const honey: S = l("M4-4L18-20", INK, 5.600) + l("M4-4L18-20", "#d79a5a", 3.200) + put(p("M-8-11H8c4 5 4 17 0 22H-8c-4-5-4-17 0-22z", "#ffb81f") + l("M-9.500-4H9.500M-9.500 3H9.500", "#b86a10", 2.400), -2, 4, 0.950, 45) + p("M-10 12c4 0 5 3 4 6s-6 3-7 0 0-5 3-6z", "#ffb81f");
 const almond: S = p("M0-13C6-7 9-2 8 4 7 10 4 12 0 12S-7 10-8 4C-9-2-6-7 0-13z", "#c5803f") + l("M0-7V7M-4-2V5M4-2V5", "#8a4f1e", 1.700);
 const coconut: S = e(0, 0, 16, 13, "#8a5a38") + ne(0, -0.500, 13, 10.200, "#fffdf6") + ne(0.500, 0.500, 8, 6, "#d9e2dc");
@@ -144,6 +147,9 @@ const syrups = [
   syrupBottle(AMBER, "#b5611f", put(drips, 32.500, 33, 0.840)),
   syrupBottle("#8a4c22", "#5b321e", put(hazelnut, 32.500, 45, 0.900)),
   syrupBottle("#7fd8b0", "#e0293a", put(candy, 32.500, 46, 0.920)),
+  syrupBottle("#a8481c", "#d9482b", put(mapleLeaf, 32.500, 46, 0.800)),
+  syrupBottle("#e8791e", "#5e8f3a", put(pumpkin, 32.500, 46, 0.840), "#fff3cf"),
+  syrupBottle("#6b3a1c", "#f3e2c0", put(gingerman, 32.500, 45, 0.800)),
 ];
 const bigCube: S = p("M32 6l24 11v29L32 59 8 46V17z", "#bfe6f5") + q("M9.500 18L32 7.500 54.500 18 32 28.500z", "#eefaff") + q("M33.500 31L54.500 20.500v25L33.500 56z", "#93cfe8") + l("M8.500 17.500L32 29l23.500-11.500M32 29v29", "#5f9fbd", 2)
   + q("M13 25l5 2.500v14L13 39z", "#fff", 0.850) + l("M25 34v9M42 40l6-3", "#fff", 2.600, 0.850) + l("M24 17l8-4", "#fff", 2.600);
@@ -163,7 +169,7 @@ const syrupBar: S =
 export default {
   ...mixes,
   "g-syrup": syrupBar,
-  syr1: syrups[0], syr2: syrups[1], syr3: syrups[2], syr4: syrups[3],
+  syr1: syrups[0], syr2: syrups[1], syr3: syrups[2], syr4: syrups[3], syr5: syrups[4], syr6: syrups[5], syr7: syrups[6],
   ice1: bigCube, ice2: iceGlass, ice3: crushed,
 
   // Two shots: two beans on the cup.
