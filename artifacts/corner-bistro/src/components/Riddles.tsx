@@ -4,8 +4,9 @@ import { larder, menuFor, needs } from "../game/engine";
 import type { GameEvent, GameState, Order } from "../game/engine";
 import { CLUES } from "../game/riddles";
 import { Art, Face } from "./Art";
-import { Panel } from "./Panel";
-import { Fetch, HowTo } from "./Sheets";
+import { Card, Panel } from "./Panel";
+import { HowTo } from "./HowTo";
+import { Fetch } from "./Sheets";
 
 /** The same order always words its clues the same way. */
 export const clueText = (key: string, uid: number): string => CLUES[key].says[uid % CLUES[key].says.length];
@@ -97,23 +98,21 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
 export function RiddleCard({ event, uid, more, onClose }: { /** Another card comes next. */ more: boolean; event: Extract<GameEvent, { t: "riddle" }>; uid: number; onClose: () => void }) {
   const hits = event.fits.filter(Boolean).length;
   return (
-    <div className="shade centre">
-      <section className="panel card" role="dialog" aria-modal="true">
-        <p className="kicker">{hits === event.fits.length ? "Exactly right!" : hits ? "Nice try!" : "Not quite!"}</p>
-        <div className="unlock served"><span><Face n={event.person} /></span><Art id={event.dish} /></div>
-        <h3>{ITEMS[event.dish].name}</h3>
-        <ul className="verdict">
-          {event.clues.map((c, i) => <li key={c} className={event.fits[i] ? "yes" : "no"}><i aria-label={event.fits[i] ? "Fits:" : "Doesn't fit:"} role="img" />{clueText(c, uid)}</li>)}
-        </ul>
-        {event.better.length > 0 && (
-          <>
-            <p className="note">{event.better.length === 1 ? "This would have been perfect:" : "Any of these would have been perfect:"}</p>
-            <div className="better">{event.better.map(d => <span key={d} className="tile"><Art id={d} /><span>{ITEMS[d].name}</span></span>)}</div>
-          </>
-        )}
-        <p className="gift"><Art id="coin" />+{event.coins}{event.energy > 0 && <><Art id="energy" />+{event.energy}</>}</p>
-        <button className="wide go" onClick={onClose}>{more ? "Continue" : "Back to the kitchen"}</button>
-      </section>
-    </div>
+    <Card>
+      <p className="kicker">{hits === event.fits.length ? "Exactly right!" : hits ? "Nice try!" : "Not quite!"}</p>
+      <div className="unlock served"><span><Face n={event.person} /></span><Art id={event.dish} /></div>
+      <h3>{ITEMS[event.dish].name}</h3>
+      <ul className="verdict">
+        {event.clues.map((c, i) => <li key={c} className={event.fits[i] ? "yes" : "no"}><i aria-label={event.fits[i] ? "Fits:" : "Doesn't fit:"} role="img" />{clueText(c, uid)}</li>)}
+      </ul>
+      {event.better.length > 0 && (
+        <>
+          <p className="note">{event.better.length === 1 ? "This would have been perfect:" : "Any of these would have been perfect:"}</p>
+          <div className="better">{event.better.map(d => <span key={d} className="tile"><Art id={d} /><span>{ITEMS[d].name}</span></span>)}</div>
+        </>
+      )}
+      <p className="gift"><Art id="coin" />+{event.coins}{event.energy > 0 && <><Art id="energy" />+{event.energy}</>}</p>
+      <button className="wide go" onClick={onClose}>{more ? "Continue" : "Back to the kitchen"}</button>
+    </Card>
   );
 }

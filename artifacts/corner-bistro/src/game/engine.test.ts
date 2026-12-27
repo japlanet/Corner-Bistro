@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, STAND_LEVEL, RECIPE_FOR, MOST_STEPS, deviceMatches, effort, isVessel, newAt, orderedFrom, stepsBehind, unlockLevel, usedIn } from "./content.ts";
 import * as E from "./engine.ts";
-import type { GameState, Result } from "./engine.ts";
+import type { GameState } from "./engine.ts";
 import { check, seeded } from "./testing.ts";
 import { isHandSave, parseSave } from "./save.ts";
 import { createHash } from "node:crypto";
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { ART_IDS } from "../art/art.ts";
 import * as P from "./puzzles.ts";
 import { PUZZLES } from "./puzzles.ts";
-import { CLUES, isDish } from "./riddles.ts";
+import { CLUES, fitsAll, isDish } from "./riddles.ts";
 import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
 
@@ -161,7 +161,8 @@ test("what the orders need: counted once, seen inside devices, never merged away
   s.board[0] = null;
   put(1, "espresso");
   put(2, "milk1");
-  assert.equal(E.advise(s), null);
+  const stall = s.board.findIndex(p => p?.id === "g-coffee");
+  assert.deepEqual(E.advise(s), { squares: [stall, stall], kind: "tap", id: "g-coffee" });
   // Two cups of tea for two people are not a pair to merge.
   s.board[0] = null;
   s.orders = [order("tea3"), order("tea3")];
@@ -382,7 +383,11 @@ test("random fiddling never breaks anything", () => {
       if (roll < 0.4) s = E.drop(s, at, any(E.CELLS)).state;
       else if (roll < 0.7) s = E.tapGenerator(s, s.board.findIndex(p => p && ITEMS[p.id].kind === "gen" && rng() < 0.4), rng).state;
       else if (roll < 0.75) s = E.finishCooking(s, at).state;
-      else if (roll < 0.78) s = E.emptyDevice(s, at).state;
+      else if (roll < 0.75) s = E.emptyDevice(s, at).state;
+      else if (roll < 0.78) {
+        const { ways } = E.filling(s, s.board.findIndex(p => p?.hold?.length));
+        if (ways.length) s = E.fill(s, s.board.findIndex(p => p?.hold?.length), ways[Math.floor(rng() * ways.length)].out).state;
+      }
       else if (roll < 0.81) s = E.split(s, at).state;
       else if (roll < 0.85) s = E.store(s, at).state;
       else if (roll < 0.88) s = E.unstore(s, any(10)).state;
@@ -578,6 +583,50 @@ test("storage gives back every copy an order needs, and the stall or device too"
   assert.deepEqual(E.shelved(kitchen(12, [["single-vanilla"]], ["espresso", "d-board"], ["g-syrup"])), ["g-syrup"]);
 });
 
+test("ingredients in storage that only need merging are offered too", () => {
+  // Two of these make the ground coffee.
+  const list = (board: string[], stored: string[]) => E.shelved(kitchen(9, [["espresso"]], ["d-coffee", ...board], stored));
+  assert.deepEqual(list(["bean2"], ["bean2"]), ["bean2"]);
+  assert.deepEqual(list([], ["bean2", "bean2", "bean2"]), ["bean2", "bean2"], "no more than it takes");
+  assert.deepEqual(list(["bean2", "bean2"], ["bean2"]), []);
+  assert.deepEqual(list(["bean2"], []), [], "the stall is tapped for the other one");
+  const r = E.fetchFor(kitchen(9, [["espresso"]], ["d-coffee"], ["bean2", "bean2"]), 900).state;
+  assert.equal(E.advise(r)!.kind, "merge");
+});
+
+test("when an ingredient is missing, the hint is the stall that has it", () => {
+  const s = kitchen(9, [["espresso"]], ["d-coffee", "g-coffee", "salad1", "salad1"]);
+  assert.deepEqual(E.advise(s), { squares: [1, 1], kind: "tap", id: "g-coffee" });
+  // Not when there is no room for it.
+  s.board = s.board.map(p => p ?? { uid: s.nextUid++, id: "cookie" });
+  assert.equal(E.advise(s)!.kind, "merge");
+});
+
+test("cravings keep coming while there are new dishes to ask for, and regulars ask one a level", () => {
+  let cravings = 0, orders = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const rng = seeded(seed), asked: Record<number, number> = {};
+    let s = E.newGame(rng), last = 0;
+    while (s.level < 20) {
+      if (!s.open) s = E.openDoors(s, rng).state;
+      // As if a puzzle and a favourite were solved at every level.
+      if (s.level !== last) s.justWon = [...s.justWon, ...FOODS.filter(f => E.onMenu(s, f.id)).slice(-3).map(f => f.id)];
+      last = s.level;
+      const o = s.orders[Math.floor(rng() * s.orders.length)];
+      if (o.riddle) s = E.chooseDish(s, o.uid, E.menuFor(s).find(d => fitsAll(o.riddle!, d))!).state;
+      s.board = s.board.map(p => (p && ITEMS[p.id].kind === "food" ? null : p));
+      s.orders.find(x => x.uid === o.uid)!.items.forEach(id => (s.board[E.nearestEmpty(s.board, 0)] = { uid: s.nextUid++, id }));
+      if (s.level >= 6) { orders++; if (o.riddle) cravings++; }
+      const { level } = s, r = E.serve(s, o.uid, rng);
+      if (r.events.some(e => e.t === "regular")) asked[level] = (asked[level] ?? 0) + 1;
+      s = r.state;
+    }
+    // One may fall on the last customer of a level, which counts for the next.
+    assert.ok(Object.values(asked).every(n => n <= 2) && Object.keys(asked).length > 8, JSON.stringify(asked));
+  }
+  assert.ok(cravings > orders / 14, `${cravings} cravings in ${orders} orders`);
+});
+
 test("a device filled with something else is pointed out", () => {
   const s = kitchen(5, [["bread"]], ["d-oven", ...RECIPE_FOR.bread.inputs]);
   assert.equal(E.advise(s)!.kind, "insert");
@@ -715,7 +764,7 @@ test("a frozen puzzle piece says truly whether it can be thawed", () => {
 
 test("hints never ask for something a full board has no room for", () => {
   const s = kitchen(9, [["vanillacheesecake"]], ["glass3", "milk1", "milk1", ...Array(60).fill("cookie")]);
-  s.board = s.board.map((p, i) => p ?? { uid: s.nextUid++, id: "d-pan", hold: [] });
+  s.board = s.board.map(p => p ?? { uid: s.nextUid++, id: "d-pan", hold: [] });
   s.board[0]!.hold = ["sweet4"];
   const a = E.advise(s)!;
   assert.notEqual(a.kind, "take");
@@ -977,4 +1026,15 @@ test("dishes that were won keep their place in the queue, and big ones wait for 
   const next = E.serve(s, 900, seeded(2), 0).state;
   assert.deepEqual([next.level, next.justWon[0]], [10, won]);
   assert.ok(next.justWon.length <= 12 && E.tooBig(s, "lasagne"));
+});
+
+test("the stall page lists exactly what comes out", () => {
+  const rng = seeded(3);
+  for (const g of GENS) for (let level = 1; level <= E.MAX_GEN_LEVEL; level++) for (const chain of g.chains) {
+    const s = { ...E.newGame(rng), genLevel: { [g.id]: level }, focus: { [g.id]: chain }, orders: [], energy: 9999 };
+    s.board[0] = { uid: s.nextUid++, id: g.id };
+    const got = new Set<number>();
+    for (let i = 0; i < 120; i++) for (const e of [E.tapGenerator(s, 0, rng)]) got.add(ITEMS[e.state.board[(e.events[0] as { to: number }).to]!.id].tier! - 1);
+    assert.deepEqual([...got].sort(), E.givesSteps(chain, level), `${g.id} ${chain} level ${level}`);
+  }
 });

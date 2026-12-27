@@ -1,4 +1,5 @@
 import { memo } from "react";
+import type { SyntheticEvent } from "react";
 import list from "../../public/art/list.json";
 
 const VERSIONS: Record<string, string> = list;
@@ -30,9 +31,18 @@ export function preloadArt(): void {
   for (let i = 0; i < LANES; i++) next();
 }
 
+/** On weak wifi one may be dropped: ask again, a little later each time. */
+function retry(e: SyntheticEvent<HTMLImageElement>) {
+  const img = e.currentTarget, { src } = img;
+  const tries = Number(img.dataset.tries ?? 0) + 1;
+  if (tries > 5) return;
+  img.dataset.tries = String(tries);
+  window.setTimeout(() => { if (img.src === src) img.src = src; }, tries * 1000);
+}
+
 /** One picture. */
 export const Art = memo(function Art({ id }: { id: string }) {
-  return <img className="art" src={artUrl(id)} alt="" draggable={false} />;
+  return <img className="art" src={artUrl(id)} alt="" draggable={false} onError={retry} />;
 });
 
 export const Face = ({ n }: { n: number }) => <Art id={`face-${n}`} />;

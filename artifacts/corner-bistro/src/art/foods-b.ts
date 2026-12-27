@@ -5,8 +5,6 @@ import type { S } from "./kit.ts";
 // -- parts for this file ---------------------------------------------------------
 /** Turn a drawing about a point. */
 const turn = (s: S, x: number, y: number, a: number): S => `<g transform="rotate(${a} ${x} ${y})">${s}</g>`;
-/** A small outlined block, for diced and chunky things. */
-const cube = (x: number, y: number, W: number, H: number, a: number, f: S): S => turn(r(x - W / 2, y - H / 2, W, H, 1.6, f), x, y, a);
 /** A small bright chunk that keeps its colour at any size: flat, with its own dark edge and a lit top. */
 const bit = (x: number, y: number, W: number, H: number, a: number, f: S, dark: S, lit = "#fff"): S =>
   turn(nr(x - W / 2 - 0.9, y - H / 2 - 0.9, W + 1.8, H + 1.8, 2.4, dark) + nr(x - W / 2, y - H / 2, W, H, 1.6, f) + nr(x - W / 2 + 0.8, y - H / 2 + 0.6, W - 1.6, H * 0.34, 1, lit, 0.45), x, y, a);

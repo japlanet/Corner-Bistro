@@ -47,8 +47,12 @@ export function factsOf(id: string): Facts {
 /** The milk and egg in dough are a "maybe": few people would think of them in a pizza. The same goes for what is in a bought sauce. */
 const uses = (...chains: string[]) => (id: string): Fit => chains.some(c => factsOf(id).plain.has(c)) || (chains.some(c => factsOf(id).chains.has(c)) ? "maybe" : false);
 const cooked = (...ways: string[]) => (id: string) => ways.some(w => factsOf(id).ways.has(w));
-/** The opposite of another clue. */
-const not = (clue: string) => (id: string): Fit => { const f = clue === "sugar" ? nearly(uses("sweet", "syr"), "ketchup", "bbqsauce", "nut4", "lolly", "snowcone")(id) : CLUES[clue].fit(id); return f === "maybe" ? f : !f; };
+const sugary = (id: string): Fit => nearly(uses("sweet", "syr"), "ketchup", "bbqsauce", "nut4", "lolly", "snowcone")(id);
+/** The opposite of a clue. What is in bread or pizza dough is let pass, but anyone can see the eggs and sugar on the recipe of a cake. */
+const not = (fit: (id: string) => Fit) => (id: string): Fit => {
+  const f = fit(id);
+  return f !== "maybe" ? !f : has("pastry", "batter")(id) ? false : f;
+};
 /** Olives and pickles come from the same stall as the ham, but are no meat. */
 const meaty = (id: string): Fit => uses("meat", "chick")(id) || has("cured1", "cured2", "cured3", "pastrami", "prosciutto")(id);
 const savoury = (id: string): Fit => feels("savoury")(id);
@@ -151,11 +155,11 @@ export const CLUES: Record<string, Clue> = {
   rice: { group: "has", fit: nearly(has("rice2", "rice3", "udon", "rice4"), "pasta", "rice1"), says: ["Rice or noodles in it."] },
   mushroom: { group: "has", fit: nearly(has("mush1", "mush2", "mush3", "oyster", "porcini"), "mush4"), says: ["There have to be mushrooms."] },
   nut: { group: "has", fit: nearly(uses("nut"), "syr3", "pesto"), says: ["Made with nuts or honey."] },
-  nodairy: { group: "lacks", fit: not("dairy"), says: ["No milk, butter or cheese.", "No dairy, please."] },
-  noegg: { group: "lacks", fit: not("egg"), says: ["No egg in it at all.", "I can't have egg."] },
-  noflour: { group: "lacks", fit: not("flour"), says: ["Nothing made with flour.", "No flour for me."] },
+  nodairy: { group: "lacks", fit: not(id => CLUES.dairy.fit(id)), says: ["No milk, butter or cheese.", "No dairy, please."] },
+  noegg: { group: "lacks", fit: not(id => CLUES.egg.fit(id)), says: ["No egg in it at all.", "I can't have egg."] },
+  noflour: { group: "lacks", fit: not(id => CLUES.flour.fit(id)), says: ["Nothing made with flour.", "No flour for me."] },
   vegetarian: { group: "lacks", fit: id => { const m = meaty(id), f = uses("fish")(id); return !m && !f ? true : m === true || f === true ? false : "maybe"; }, says: ["No meat and no fish."] },
-  nosugar: { group: "lacks", fit: not("sugar"), says: ["No added sugar, syrup or chocolate."] },
+  nosugar: { group: "lacks", fit: not(sugary), says: ["No added sugar, syrup or chocolate."] },
   baked: { group: "way", fit: cooked("d-oven", "d-clay"), says: ["Something the oven had a part in.", "Baked, or made with something baked."] },
   nooven: { group: "way", fit: id => !cooked("d-oven", "d-clay")(id), says: ["Nothing that's been near an oven.", "No baking involved."] },
   fried: { group: "way", fit: cooked("d-pan", "d-fryer", "d-wok"), says: ["Something from the frying pan, wok or fryer."] },
@@ -177,7 +181,7 @@ for (const c of Object.values(CLUES)) {
 }
 
 /** Boxes and baskets of ingredients: fine as plain orders, but nobody craves them. */
-const NOT_A_DISH = new Set(["bean4", "egg4", "corn3"]);
+const NOT_A_DISH = new Set(["egg4", "corn3"]);
 export const isDish = (id: string): boolean => !!ITEMS[id]?.serve && !NOT_A_DISH.has(id);
 
 export const fits = (clue: string, dish: string): boolean => CLUES[clue].fit(dish) !== false;
@@ -187,8 +191,8 @@ export const fitsAll = (clues: string[], dish: string): boolean => clues.every(c
 export const MOST_ANSWERS = 6;
 
 /**
- * Three clues that are plainly true of `dish`, or four when the menu is too long for three. Each one rules something out, at least one
- * needs a look at the recipe, and only a few dishes on the menu satisfy them all.
+ * Three clues that are plainly true of `dish`, or four when the menu is too long for three. At least one needs a look
+ * at the recipe, and only a few dishes on the menu satisfy them all.
  */
 export function writeRiddle(dish: string, menu: string[], rng: () => number): string[] | null {
   const about = Object.keys(CLUES).filter(k => CLUES[k].fit(dish) === true);
@@ -205,6 +209,8 @@ export function writeRiddle(dish: string, menu: string[], rng: () => number): st
       chosen.push(k);
       left = next;
     }
+    // "Made with strawberries" says all that "made with fruit" does. Better a set where every clue counts, if one turns up.
+    if (go % 25 < 18 && chosen.some(c => menu.filter(d => chosen.every(k => k === c || fits(k, d))).length === left.length)) continue;
     if (chosen.length === most && left.length <= MOST_ANSWERS && chosen.some(c => ["has", "lacks", "way", "size", "flavour", "part"].includes(CLUES[c].group))) {
       const rank = ["form", "size", "heat", "taste", "bite", "flavour", "part", "has", "way", "lacks"];
       return chosen.sort((a, b) => rank.indexOf(CLUES[a].group) - rank.indexOf(CLUES[b].group));

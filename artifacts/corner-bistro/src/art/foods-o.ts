@@ -1,4 +1,4 @@
-import { INK, at, banana, c, cherries, dots, e, l, ne, nr, p, q, r, scoop, strawberry, swirl, tomato, type S } from "./kit.ts";
+import { INK, banana, c, cherries, dots, e, l, ne, nr, p, q, r, scoop, strawberry, swirl, tomato, type S } from "./kit.ts";
 
 // The juice bar. How to read a drink at a glance:
 //   juice      tall straight tumbler, clear colour, ice and a straw

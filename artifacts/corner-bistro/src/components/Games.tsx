@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { audio } from "../audio/engine";
-import { FAVOURITES, ITEMS, NAMES, lowName } from "../game/content";
+import { FAVOURITES, ITEMS, NAMES, SECRET_STEPS, lowName } from "../game/content";
 import { ENERGY_CAP, ENERGY_FOR, ENERGY_LOW, ENERGY_MS, energyFullIn, energyNow, giftNow } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { GAMES, PAIRS, canMove, dealJars, dealPairs, dealQuiz, hintFor, jarsStuck, moveJar, pairsEnergy, quizEnergy, stillOn, tidy } from "../game/games";
 import type { GameId, Jars } from "../game/games";
-import { PUZZLES } from "../game/puzzles";
+import { nextPuzzle } from "../game/puzzles";
 import { Art, Face } from "./Art";
-import { Panel } from "./Panel";
+import { Card, Panel } from "./Panel";
 
 /** The time, looked at again every few seconds and whenever the game comes back into view. */
 function useNow(): number {
@@ -47,8 +47,8 @@ export function EnergySheet({ state, sudden, onClose, onPuzzle, onRegular, onGam
   const energy = energyNow(state, now);
   // Often that is under a finger that is still tapping: wait for a pause.
   const quiet = useRef(sudden ? performance.now() : -Infinity);
-  const puzzle = PUZZLES.find(p => p.level <= state.level && !state.puzzles[p.level]?.done);
-  const secret = FAVOURITES.findIndex((_, i) => state.secrets[i] && state.secrets[i].step < 2);
+  const puzzle = nextPuzzle(state);
+  const secret = FAVOURITES.findIndex((_, i) => state.secrets[i] && state.secrets[i].step < SECRET_STEPS);
   const row = (key: string, icon: ReactNode, name: string, detail: string, gives: string, go: () => void) => (
     <button key={key} className="offer earn" onClick={go}>
       {icon}
@@ -73,7 +73,7 @@ export function EnergySheet({ state, sudden, onClose, onPuzzle, onRegular, onGam
       {GAMES.map(g => (g.from <= state.level
         ? row(g.id, <Art id={g.icon} />, g.name, g.detail, g.least === g.most ? `+${g.most}` : `up to ${g.most}`, () => onGame(g.id))
         : <div key={g.id} className="offer earn waiting"><Art id={g.icon} /><span className="words"><b>{g.name}</b><small>From level {g.from}</small></span></div>))}
-      <p className="note centre">The games can be played as often as you like. Finishing this level gives {giftNow(state, now)}{state.level >= 4 ? `, and a customer's craving that you get exactly right gives ${ENERGY_FOR.riddle}` : ""}. Better stalls, from the shop, make every dish take less.</p>
+      <p className="note centre">The games can be played as often as you like. Finishing this level gives {giftNow(state, now)}{state.level >= 4 ? `, and a customer's craving that you get exactly right gives ${ENERGY_FOR.riddle}` : ""}. Better stalls make every dish take less. Buy them under Kitchen upgrades.</p>
     </Panel>
     </div>
   );
@@ -255,16 +255,14 @@ export function GameScreen({ id, state, onWin, onClose }: { id: GameId; state: G
         setWon({ energy, words });
       }} />
       {won && (
-        <div className="shade centre">
-          <section className="panel card" role="dialog" aria-modal="true">
-            <p className="kicker">{won.energy === game.most ? "Perfect!" : "Well done!"}</p>
-            <p className="note centre">{won.words}</p>
-            <p className="gift big-gift"><Art id="energy" />+{won.energy}</p>
-            <p className="note centre">You have {energyNow(state)} energy.</p>
-            <button className="wide go" onClick={onClose}>Back to the kitchen</button>
-            <button className="wide" onClick={() => { audio.playTick(); setWon(null); setRound(round + 1); }}>Play again</button>
-          </section>
-        </div>
+        <Card>
+          <p className="kicker">{won.energy === game.most ? "Perfect!" : "Well done!"}</p>
+          <p className="note centre">{won.words}</p>
+          <p className="gift big-gift"><Art id="energy" />+{won.energy}</p>
+          <p className="note centre">You have {energyNow(state)} energy.</p>
+          <button className="wide go" onClick={onClose}>Back to the kitchen</button>
+          <button className="wide" onClick={() => { audio.playTick(); setWon(null); setRound(round + 1); }}>Play again</button>
+        </Card>
       )}
     </div>
   );

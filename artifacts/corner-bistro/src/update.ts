@@ -41,7 +41,7 @@ export function setupOfflineAndUpdates() {
       return;
     }
     registration?.update().catch(() => undefined);
-    if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) void checkForUpdate();
+    if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) void checkForUpdate(true);
   });
 }
 
@@ -61,13 +61,15 @@ async function latestBuild(): Promise<string | null> {
   }
 }
 
-/** Reload into a newer build if the website has one. */
-export async function checkForUpdate(): Promise<UpdateResult> {
+/** Reload into a newer build if the website has one. By itself it never breaks off a puzzle or a quick game: the next return is soon enough. */
+export async function checkForUpdate(byItself = false): Promise<UpdateResult> {
   const latest = await latestBuild();
   if (!latest) return "offline";
   const running = document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
   if (latest === running) return "current";
-  try { await registration?.update(); } catch { /* the reload still fetches the new page */ }
+  if (byItself && document.querySelector(".puzzle-screen")) return "current";
+  // Not waited for: a worker that is busy saving pictures would hold it up, and the reload fetches the new page anyway.
+  registration?.update().catch(() => undefined);
   window.location.reload();
   return "reloading";
 }

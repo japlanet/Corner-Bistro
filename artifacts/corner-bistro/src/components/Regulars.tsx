@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { CHAINS, DEVICES, FAVOURITES, ITEMS, lowName, NAMES, unlockLevel } from "../game/content";
+import { CHAINS, DEVICES, FAVOURITES, ITEMS, NAMES, SECRET_STEPS, lowName, unlockLevel } from "../game/content";
 import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, tooBig, visitsToAsk } from "../game/engine";
 import type { GameEvent, GameState, Secret, Try } from "../game/engine";
 import { Art, Face } from "./Art";
-import { Panel } from "./Panel";
+import { Card, Panel } from "./Panel";
 import { CHAIN_ICON } from "./Tray";
 
-const STEPS = 2;
 const wayName = (via: string) => ITEMS[via].name;
 
 /** Every secret dish: who has asked for theirs, how it is going, and who has another one coming. */
 export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav: number) => void }) {
-  const rank = (i: number) => (!state.secrets[i] ? 1 : state.secrets[i].step < STEPS ? 0 : 2);
+  const rank = (i: number) => (!state.secrets[i] ? 1 : state.secrets[i].step < SECRET_STEPS ? 0 : 2);
   const shown = FAVOURITES.map((_, i) => i).filter(i => state.secrets[i] || nextFavourite(state, FAVOURITES[i].person) === i);
   const order = shown.sort((a, b) => rank(a) - rank(b) || unlockLevel(FAVOURITES[a].dish) - unlockLevel(FAVOURITES[b].dish));
   return (
@@ -24,7 +23,7 @@ export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav
         const level = unlockLevel(f.dish);
         const left = Math.max(1, visitsToAsk(i) - (state.visits[f.person] ?? 0));
         const words = secret
-          ? secret.step >= STEPS ? (level > state.level ? `Solved. Back on the menu at level ${level}` : "Solved, and on the menu") : secret.step ? "First step solved" : secret.tries.length ? `${secret.tries.length} ${secret.tries.length === 1 ? "try" : "tries"} so far` : "New: not tried yet"
+          ? secret.step >= SECRET_STEPS ? (level > state.level ? `Solved. Back on the menu at level ${level}` : "Solved, and on the menu") : secret.step ? "First step solved" : secret.tries.length ? `${secret.tries.length} ${secret.tries.length === 1 ? "try" : "tries"} so far` : "New: not tried yet"
           : level > state.level ? `${i < NAMES.length ? "Asks" : "Asks for another dish"} from level ${level}` : `Serve ${left} more ${left === 1 ? "time" : "times"}${i < NAMES.length ? "" : " for another dish"}`;
         const body = (
           <>
@@ -34,7 +33,7 @@ export function RegularsList({ state, onOpen }: { state: GameState; onOpen: (fav
           </>
         );
         return secret
-          ? <button key={i} className={"offer regular" + (secret.step < STEPS ? " open" : "")} onClick={() => onOpen(i)}>{body}</button>
+          ? <button key={i} className={"offer regular" + (secret.step < SECRET_STEPS ? " open" : "")} onClick={() => onOpen(i)}>{body}</button>
           : <div key={i} className="offer regular waiting">{body}</div>;
       })}
     </>
@@ -88,7 +87,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
   }
 
   const title = <><span className="big bust"><Face n={r.person} /></span>{NAMES[r.person]}'s dish</>;
-  if (secret.step >= STEPS)
+  if (secret.step >= SECRET_STEPS)
     return (
       <Panel title={title} onClose={onClose}>
         <div className="hero"><Art id={r.dish} /><b>{ITEMS[r.dish].name}</b></div>
@@ -128,7 +127,6 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
                     ? `${ITEMS[r.steps[0].out].name}, perfect! Now what goes with it?`
                     : "One part is made first. What goes into that?"}”
             </p>
-            {hintsLeft && <button className="small" onClick={() => { onHint(); setTold(true); }}>Free hint</button>}
           </div>
         </div>
         <div className="counter">
@@ -136,6 +134,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
           {[0, 1, 2].map(i => foods[i]
             ? <button key={i} className="put" onClick={() => pick(foods[i])} aria-label={`Take away ${ITEMS[foods[i]].name}`}><Art id={foods[i]} /></button>
             : <i key={i} className="put" />)}
+          {hintsLeft && <button className="small" onClick={() => { onHint(); setTold(true); }}>Free hint</button>}
         </div>
         <div className="ways">
           {ways.map(v => (
@@ -147,12 +146,11 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
         <button className="wide go" disabled={!foods.length || !via || same} onClick={() => { setTold(false); onTry(foods, via); }}>
           {!foods.length ? "Choose up to three foods" : !via ? "Choose how to make it" : same ? "Change something and try again" : `Try it: ${wayName(via).toLowerCase()}`}
         </button>
-      </div>
-
-      <div className="ways shelf">
-        <button className={shelf === "all" ? "on" : ""} onClick={() => setShelf("all")}><b>All</b></button>
-        {chains.map(c => <button key={c.key} className={shelf === c.key ? "on" : ""} onClick={() => setShelf(c.key)} aria-label={c.name}><Art id={CHAIN_ICON[c.key] ?? c.ids[Math.min(1, c.ids.length - 1)]} /></button>)}
-        <button className={shelf === "made" ? "on" : ""} onClick={() => setShelf("made")}><b>Made foods</b></button>
+        <div className="ways shelf">
+          <button className={shelf === "all" ? "on" : ""} onClick={() => setShelf("all")}><b>All</b></button>
+          {chains.map(c => <button key={c.key} className={shelf === c.key ? "on" : ""} onClick={() => setShelf(c.key)} aria-label={c.name}><Art id={CHAIN_ICON[c.key] ?? c.ids[Math.min(1, c.ids.length - 1)]} /></button>)}
+          <button className={shelf === "made" ? "on" : ""} onClick={() => setShelf("made")}><b>Made foods</b></button>
+        </div>
       </div>
       {groups.map(g => (
         <div key={g.key}>
@@ -185,19 +183,17 @@ export function RegularCard({ event, state, onOpen, onClose }: { state: GameStat
   const name = NAMES[r.person];
   const asks = event.t === "regular";
   return (
-    <div className="shade centre">
-      <section className="panel card" role="dialog" aria-modal="true">
-        <p className="kicker">{asks ? (event.fav < NAMES.length ? `${name} is a regular!` : `${name} has another idea!`) : "You worked it out!"}</p>
-        <div className="unlock">
-          {asks && <span className="portrait"><Face n={r.person} /></span>}
-          <Art id={r.dish} />
-          <h2>{ITEMS[r.dish].name}</h2>
-          <p>{asks ? event.fav >= NAMES.length ? "You cracked the last one, so here is another favourite with no recipe. Can you work it out?" : "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${name} is delighted. ${tooBig(state, r.dish) ? "People will order it once your stalls are better." : "It's on the menu now, so anyone can order it."}`}</p>
-        </div>
-        {event.t === "solved" && <p className="gift"><Art id="coin" />+{event.coins}<Art id="energy" />+{event.energy}</p>}
-        {asks && <button className="wide go" onClick={onOpen}>Start experimenting</button>}
-        <button className={asks ? "wide" : "wide go"} onClick={onClose}>{asks ? "Later" : "Back to the kitchen"}</button>
-      </section>
-    </div>
+    <Card>
+      <p className="kicker">{asks ? (event.fav < NAMES.length ? `${name} is a regular!` : `${name} has another idea!`) : "You worked it out!"}</p>
+      <div className="unlock">
+        {asks && <span className="portrait"><Face n={r.person} /></span>}
+        <Art id={r.dish} />
+        <h2>{ITEMS[r.dish].name}</h2>
+        <p>{asks ? event.fav >= NAMES.length ? "You cracked the last one, so here is another favourite with no recipe. Can you work it out?" : "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${name} is delighted. ${tooBig(state, r.dish) ? "People will order it once your stalls are better." : "It's on the menu now, so anyone can order it."}`}</p>
+      </div>
+      {event.t === "solved" && <p className="gift"><Art id="coin" />+{event.coins}<Art id="energy" />+{event.energy}</p>}
+      {asks && <button className="wide go" onClick={onOpen}>Start experimenting</button>}
+      <button className={asks ? "wide" : "wide go"} onClick={onClose}>{asks ? "Later" : "Back to the kitchen"}</button>
+    </Card>
   );
 }

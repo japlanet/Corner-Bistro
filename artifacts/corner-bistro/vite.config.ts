@@ -17,12 +17,6 @@ export default defineConfig({
   // Shown as "Version from …" next to the Check for update button (src/update.ts).
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [react()],
-  resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-    },
-    dedupe: ["react", "react-dom"],
-  },
   root: path.resolve(import.meta.dirname),
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),

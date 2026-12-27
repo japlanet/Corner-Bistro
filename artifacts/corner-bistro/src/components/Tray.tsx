@@ -1,6 +1,6 @@
 import { CHAINS, GENS, STAND_LEVEL, ITEMS, lowName as low, NAMES, chainFrom, deviceMatches, nextInChain, unlockLevel, usedIn } from "../game/content";
-import { advise, canMake, canPour, isKnown, needs, orderReady, parts, readyIn, shelved } from "../game/engine";
-import type { GameState, Piece } from "../game/engine";
+import { advise, canMake, canPour, filling, isKnown, milkWanted, needs, orderReady, parts, readyIn, shelved } from "../game/engine";
+import type { GameState, Piece, Way } from "../game/engine";
 import { Art } from "./Art";
 
 interface Props {
@@ -15,6 +15,8 @@ interface Props {
   onInfo: (id: string) => void;
   onSplit: () => void;
   onEmpty: () => void;
+  /** Add the rest of a dish to the selected device. */
+  onFill: (out: string) => void;
   onFocus: (gen: string, chain: string) => void;
 }
 
@@ -30,6 +32,9 @@ function tip(s: GameState, have: Record<string, number>): string {
   if (s.orders.some(o => orderReady(o, have))) return "An order is ready. Tap the customer to serve it.";
   if (s.served >= 2) return "Tap a customer to see how their dish is made.";
   const next = advise(s);
+  const more = next?.kind === "insert" ? filling(s, next.squares[1]).pick?.add : null;
+  if (more?.length) return `Tap the ${low(s.board[next!.squares[1]]!.id)} to add the ${listOf(more)}.`;
+  if (next?.kind === "tap") return `Tap the ${low(next.id)} for ingredients.`;
   if (next?.kind === "insert") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
   if (next?.kind === "start") return `Tap the ${low(s.board[next.squares[0]]!.id)} to make ${low(next.id)}.`;
   if (next?.kind === "take") return `Tap the ${low(s.board[next.squares[0]]!.id)}, then Take out.`;
@@ -42,7 +47,11 @@ function tip(s: GameState, have: Record<string, number>): string {
 }
 
 /** What a half-filled device is waiting for: the dish somebody ordered, or the only one it can still become. */
-function missing(s: GameState, p: Piece): string | null {
+function missing(s: GameState, p: Piece, pick: Way | null): string | null {
+  if (pick?.add.length) {
+    const add = `Tap to add the ${listOf(pick.add)}`, whole = pick.lack.length ? `${add}. It still needs ${listOf(pick.lack)}.` : `${add} for ${low(pick.out)}.`;
+    return whole.length > 56 ? add + "." : whole;
+  }
   const matches = deviceMatches(p.id, p.hold!, id => canMake(s, id));
   const { make } = needs(s);
   const bigger = matches.filter(m => m.inputs.length > p.hold!.length);
@@ -61,6 +70,7 @@ function missing(s: GameState, p: Piece): string | null {
 function purpose(s: GameState, id: string): string {
   const { keep, make } = needs(s);
   if (canPour(s, id) && make.has("glass1")) return "Tap it to empty it: a bowl takes two bottles";
+  const pour = canPour(s, id) && milkWanted(s) ? ". Tap again to empty it" : "";
   if (id === "glass1") return "Merge two for a mixing bowl";
   if (id === "glass3") return "Put the parts of a fancy cake on it";
   if (id === "glass2") return make.has("glass3") ? "Merge two for a cake stand" : s.level < STAND_LEVEL ? "For dough, pastry or cake batter" : "For dough, or merge two for a cake stand";
@@ -68,14 +78,14 @@ function purpose(s: GameState, id: string): string {
   const next = nextInChain(id);
   const known = usedIn(id, x => isKnown(s, x)).map(r => unlockLevel(r.out));
   const usable = known.some(lv => lv <= s.level);
-  if (wanted) return wanted.dish === id ? `${NAMES[wanted.order.person]} is waiting for this` : `Needed for ${NAMES[wanted.order.person]}'s ${ITEMS[wanted.dish].name.length > 18 ? "order" : low(wanted.dish)}`;
+  if (wanted) return wanted.dish === id ? `${NAMES[wanted.order.person]} is waiting for this` : `Needed for ${NAMES[wanted.order.person]}'s ${ITEMS[wanted.dish].name.length > 18 ? "order" : low(wanted.dish)}${pour}`;
   if (next) return `Merge two for ${low(next)}`;
   if (ITEMS[id].serve) return usable ? "Ready to serve, or to use in a dish" : "Ready to serve";
   if (usable) return "Ready to use";
   return known.length ? `Used from level ${Math.min(...known)}` : "Nothing uses this yet";
 }
 
-export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSplit, onEmpty, onFocus }: Props) {
+export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSplit, onEmpty, onFill, onFocus }: Props) {
   const p = at >= 0 ? state.board[at] : null;
   const def = p ? ITEMS[p.id] : null;
   const learning = state.served < 2;
@@ -98,10 +108,22 @@ export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSpl
       </>
     );
   } else if (p && (def?.kind === "device" || p.hold?.length)) {
-    const add = p.hold?.length ? missing(state, p) : null;
+    const { pick, ways } = filling(state, at);
+    const add = p.hold?.length ? missing(state, p, pick) : null;
     const room = state.board.some(x => !x);
     const line = p.cook ? (room ? `Making ${low(p.cook)}. Tap to finish now.` : `${ITEMS[p.cook].name} is ready. Free a square for it.`) : add ?? (p.hold?.length ? `Has ${listOf(p.hold)}. Add more.` : learning ? tip(state, have) : "Drop ingredients on it");
-    body = (
+    // More than one dish could be finished now: say which.
+    body = ways.length > 1 ? (
+      <>
+        <div className="which">
+          <small>Make which dish?</small>
+          <div className="chips">
+            {ways.map(w => <button key={w.out} className={w === pick ? "on" : ""} onClick={() => onFill(w.out)} aria-label={w.add.length ? `${ITEMS[w.out].name}: add ${listOf(w.add)}` : ITEMS[w.out].name}><Art id={w.out} /></button>)}
+          </div>
+        </div>
+        <button className="small" onClick={onEmpty}>Take out</button>
+      </>
+    ) : (
       <>
         <div className={"words" + (line.length > 36 ? " tight" : "")}>
           <b>{def!.name}</b>

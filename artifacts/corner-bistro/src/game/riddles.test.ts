@@ -2,15 +2,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FOODS, ITEMS } from "./content.ts";
+import { CHAINS, FOODS, ITEMS } from "./content.ts";
 import * as E from "./engine.ts";
 import { CLUES, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle } from "./riddles.ts";
 import { seeded } from "./testing.ts";
 
 test("riddles are fair: true of a dish, few answers, better fits pay more", () => {
-  // Every list names real dishes.
+  // Every list names real food.
   const source = readFileSync(new URL("./riddles.ts", import.meta.url), "utf8");
-  for (const [, words] of source.matchAll(/"((?:[a-z0-9]+ ){3,}[a-z0-9]+)"/g)) for (const id of words.split(" ")) assert.ok(ITEMS[id]?.serve || !ITEMS[id], `riddles.ts names ${id}`);
+  const named = (call: RegExp, text = source) => [...text.matchAll(call)].flatMap(([, list]) => [...list.matchAll(/"([^"]+)"/g)].flatMap(m => m[1].split(" ")));
+  // The ingredient lines are inside the brackets of some of the others.
+  const foods = named(/\b(?:has|nearly)\(([^)]*)\)/g, source.replace(/\buses\([^)]*\)/g, "")), lines = named(/\buses\(([^)]*)\)/g);
+  assert.ok(foods.length > 50 && lines.length > 10, "the lists were not found");
+  for (const id of foods) assert.ok(ITEMS[id], `riddles.ts names ${id}`);
+  for (const id of lines) assert.ok(CHAINS[id], `riddles.ts names ${id}`);
   const real = FOODS.filter(f => isDish(f.id));
   for (const f of real) {
     for (const [a, b] of [["warm", "cold"], ["sweet", "savoury"], ["drink", "eat"]]) {
@@ -18,6 +23,8 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
       if (a !== "sweet" || CLUES.eat.fit(f.id) === true) assert.ok(fits(a, f.id) || fits(b, f.id), `${f.id} is neither ${a} nor ${b}`);
     }
   }
+  for (const c of ["noegg", "nosugar"]) assert.ok(!fits(c, "carrotcake"), `carrot cake: ${c}`);
+  assert.ok(!fits("nodairy", "pasty") && fits("noegg", "margherita"));
   assert.ok(factsOf("cheeseburger").chains.has("egg") && !fits("nodairy", "cheeseburger") && fits("nodairy", "burger"));
   const rng = seeded(5);
   const answers: number[] = [];
@@ -27,7 +34,8 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
     const s = E.newGame(rng);
     s.level = level;
     const menu = E.menuFor(s);
-    for (const dish of menu) for (let i = 0; i < 5; i++) {
+    // A third of the menu at a time: over the levels, all of it.
+    for (const dish of menu.filter((_, n) => n % 3 === level % 3)) for (let i = 0; i < 5; i++) {
       total++;
       const clues = writeRiddle(dish, menu, rng);
       if (!clues) { failed++; continue; }

@@ -56,9 +56,6 @@ const chorizoSlice = e(0, 0, 9, 7.600, "#a82c12") + ne(0, 0, 7, 5.800, "#ea5a2c"
 
 // -- the chicken once it is coated ---------------------------------------------------
 
-/** The same breast under flour or crumbs. */
-const coated = (f: S, speck: S): S => p(breastShape, f) + q("M13 14c12-7 27-4 35 6-10-6-21-7-32-3-4 1-6-1-3-3z", "#fff", 0.7)
-  + flecks([[13, 22, 20], [22, 18, -20], [33, 14, 30], [24, 29, 50], [34, 25, 0], [44, 22, 30], [35, 37, -30], [46, 33, 10], [54, 30, 60], [44, 45, -20], [53, 42, 40], [48, 53, 0]], speck, 2.200);
 
 // -- jugs, jars and pans for the sauces ------------------------------------------------
 /** Small pan with a long handle; sauce surface is x 8-44, y 25-37. */

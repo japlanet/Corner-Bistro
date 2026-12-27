@@ -16,3 +16,12 @@ export function Panel({ title, onClose, children, low, tall, onBack }: { title: 
     </div>
   );
 }
+
+/** Something to read or choose before going on. It has buttons of its own: a tap beside it does nothing, or it would be missed. */
+export function Card({ children }: { children: ReactNode }) {
+  return (
+    <div className="shade centre">
+      <section className="panel card" role="dialog" aria-modal="true">{children}</section>
+    </div>
+  );
+}

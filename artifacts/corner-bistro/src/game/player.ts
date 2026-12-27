@@ -1,13 +1,11 @@
 // A simulated player, for the tests.
 import assert from "node:assert/strict";
-import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, isVessel, newAt, partsFor, unlockLevel, usedIn } from "./content.ts";
+import { CHAINS, ITEMS, MAX_UNLOCK, RECIPE_FOR, isVessel, partsFor } from "./content.ts";
 import * as E from "./engine.ts";
 import type { GameState, Result, Rng } from "./engine.ts";
 import { check, seeded } from "./testing.ts";
-import { parseSave } from "./save.ts";
-import * as P from "./puzzles.ts";
 import { PUZZLES } from "./puzzles.ts";
-import { fits, fitsAll } from "./riddles.ts";
+import { fitsAll } from "./riddles.ts";
 
 /** Moves made for the order in hand. Far more than any dish takes means going round in circles. */
 let moves = 0;

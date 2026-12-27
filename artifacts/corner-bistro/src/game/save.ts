@@ -1,5 +1,5 @@
 import { DEVICES, FAVOURITES, GENS, ITEMS, RECIPE_FOR, deviceMatches, isVessel, reachLevel, unlockLevel } from "./content.ts";
-import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, ENERGY_CAP, fillOrders, finishCooking, guestsFor, isKnown, menuFor, nearestEmpty, onMenu } from "./engine.ts";
+import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, ENERGY_CAP, fillOrders, finishCooking, guestsFor, make, menuFor, onMenu, place } from "./engine.ts";
 import { PUZZLES, layOut } from "./puzzles.ts";
 import { CLUES, fitsAll } from "./riddles.ts";
 import type { GameState, Piece } from "./engine.ts";
@@ -67,9 +67,7 @@ function toPrepStation(s: GameState): GameState {
   for (const id of (s.extra ?? [])) s.coins += gone[id] ?? CHEAPER[id] ?? 0;
   s.nextUid = 1 + Math.max(0, Number(s.nextUid) || 0, ...[...s.board, ...s.storage].map(p => p?.uid ?? 0));
   for (const id of inside.flatMap(i => TAKEN_APART[i] ?? [i])) {
-    const at = nearestEmpty(s.board, 24), piece: Piece = { uid: s.nextUid++, id };
-    if (at >= 0) s.board[at] = piece;
-    else s.storage.push(piece);
+    place(s, { uid: s.nextUid++, id }, 24);
   }
   // Ingredients moved between stalls, and every puzzle has a new board.
   s.focus = {};
@@ -173,6 +171,8 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
     s.extra = knownIds(s.extra);
     s.focus = Object.fromEntries(Object.entries(s.focus ?? {}).filter(([g, c]) => GENS.find(x => x.id === g)?.chains.includes(c)));
     s.nextUid = Math.max(s.nextUid, 1 + Math.max(0, ...[...s.board, ...s.storage].map(p => p?.uid ?? 0), ...s.orders.map(o => o.uid)));
+    // Damaged: better set aside now than after another evening's play.
+    if (!isNum(s.nextUid)) return null;
     s.genLevel = Object.fromEntries(Object.entries(s.genLevel ?? {}).map(([k, v]) => [k, Math.min(MAX_GEN_LEVEL, Math.max(1, Math.round(v) || 1))]));
     s.binned = s.binned && known(s.binned) ? s.binned : null;
     // Every fixture the player has earned must exist somewhere.
@@ -181,11 +181,7 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
       const missing = (s.extra.includes(f.id) ? 2 : 1) - [...s.board, ...s.storage].filter(p => p?.id === f.id).length;
       if (missing > 0) added.push(f.id);
       for (let n = 0; n < missing; n++) {
-        const piece: Piece = { uid: s.nextUid++, id: f.id };
-        if (ITEMS[f.id].kind === "device") piece.hold = [];
-        const at = nearestEmpty(s.board, 24);
-        if (at >= 0) s.board[at] = piece;
-        else s.storage.push(piece);
+        place(s, make(s, f.id), 24);
       }
     }
     // Anything that was cooking when the app closed is done.
@@ -195,9 +191,7 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
       const p = s.board[i];
       if (!p?.hold?.length || deviceMatches(p.id, p.hold, id => canMake(s, id)).length) continue;
       for (const id of p.hold.splice(0)) {
-        const at = nearestEmpty(s.board, i), piece: Piece = { uid: s.nextUid++, id };
-        if (at >= 0) s.board[at] = piece;
-        else s.storage.push(piece);
+        place(s, { uid: s.nextUid++, id }, i);
       }
       if (isVessel(p.id)) delete p.hold;
     }

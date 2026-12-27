@@ -4,7 +4,7 @@
  * - On install it saves the page and what the page cannot start without: the built
  *   scripts and styles (read out of index.html), the fonts (read out of the
  *   styles), the icons and the manifest. That takes a moment, so even a short first visit can be opened offline.
- * - The pictures (art/list.json, about 7 MB) follow in the background when the page asks for them. Each carries its own
+ * - The pictures (art/list.json, about 10 MB) follow in the background when the page asks for them. Each carries its own
  *   version, so an update only downloads the ones that changed, and until a new one arrives the old one is shown.
  * - The page itself is fetched network-first, so a new deploy shows up on the
  *   next launch when online. The cached copy is used when offline, when the
@@ -17,7 +17,7 @@
  */
 const PREFIX = "corner-bistro-";
 /** Stamped by tools/render-art.mjs, so that new pictures count as a new worker. */
-const ART = "6e8b2fb9e7";
+const ART = "5d98cecbe2";
 const CACHE = PREFIX + "v3";
 /** Go by address alone: a server's Vary header must not hide a saved file. */
 const SAME = { ignoreVary: true };
@@ -146,7 +146,7 @@ async function cacheFirst(request) {
   const cached = await cache.match(request, SAME);
   if (cached) return cached;
   const fresh = await fetch(request);
-  if (fresh.ok) cache.put(request, fresh.clone());
+  if (fresh.ok) cache.put(request, fresh.clone()).catch(() => undefined);
   return fresh;
 }
 
@@ -157,7 +157,7 @@ async function picture(event) {
   const saved = await cache.match(request, SAME);
   if (saved) return saved;
   const network = fetch(request).then(async fresh => {
-    if (fresh.ok) await cache.put(request, fresh.clone());
+    if (fresh.ok) await cache.put(request, fresh.clone()).catch(() => undefined); // Storage may be full: show it all the same.
     return fresh;
   });
   event.waitUntil(network.catch(() => undefined));
@@ -173,7 +173,7 @@ async function staleWhileRevalidate(request) {
   const cached = await cache.match(request, SAME);
   const refresh = fetch(request)
     .then(fresh => {
-      if (fresh.ok) cache.put(request, fresh.clone());
+      if (fresh.ok) cache.put(request, fresh.clone()).catch(() => undefined);
       return fresh;
     })
     .catch(() => cached);

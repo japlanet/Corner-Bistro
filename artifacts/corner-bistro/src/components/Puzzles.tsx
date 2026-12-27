@@ -1,16 +1,15 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/engine";
-import type { Fx } from "../App";
 import { ITEMS, lowName, RECIPE_FOR } from "../game/content";
 import { tooBig } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, puzzleReady, puzzleStart, solve, hintFor, thaws } from "../game/puzzles";
 import type { PuzzleBoard, PuzzleResult } from "../game/puzzles";
 import { Art } from "./Art";
-import { Board } from "./Board";
+import { Board, useSparks } from "./Board";
 import type { BoardHandle } from "./Board";
-import { Panel } from "./Panel";
-import { HowTo, verb } from "./Sheets";
+import { Card, Panel } from "./Panel";
+import { HowTo, verb } from "./HowTo";
 
 export function PuzzleList({ state, onOpen }: { state: GameState; onOpen: (level: number) => void }) {
   return (
@@ -52,14 +51,13 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
   const [selected, setSelected] = useState<number | null>(null);
   const [hint, setHint] = useState<number[] | null>(null);
   const [note, setNote] = useState("");
-  const [fx, setFx] = useState<Fx[]>([]);
+  const [fx, sparkle] = useSparks();
   /** The dish is made; the card follows a moment later. */
   const [solved, setSolved] = useState(false);
   const [won, setWon] = useState<{ coins: number; energy: number } | null>(null);
   /** Whose recipe is open. */
   const [look, setLook] = useState<string | null>(null);
   const view = useRef<BoardHandle>(null);
-  const serial = useRef(1);
   const recipe = RECIPE_FOR[p.dish];
 
   const show = (next: PuzzleBoard) => {
@@ -68,11 +66,6 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
     setNote("");
   };
   const act = (r: PuzzleResult) => {
-    const sparkle = (at: number, kind: Fx["kind"]) => {
-      const key = serial.current++;
-      setFx(list => [...list, { key, at, kind }]);
-      window.setTimeout(() => setFx(list => list.filter(f => f.key !== key)), 650);
-    };
     for (const ev of r.events) {
       if (ev.t === "nope") audio.playNope();
       else if (ev.t === "move") audio.playMove();
@@ -119,6 +112,26 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
             : picked ? ITEMS[picked.id].name
               : "Drop a match onto a frozen piece to thaw it. That reveals what's hidden beside it.");
 
+  const giveHint = () => {
+    const answer = solve(p, board);
+    if (answer === null) setNote(`It can't be finished from here. ${past.length ? "Undo a few steps, then ask again" : "Start again to have another go"}.`);
+    else if (answer === "lost" || !answer.length) setNote("No hint for this one just now. Try a step, or undo one, and ask again.");
+    else {
+      // Start the nudge afresh even if it is the same pair as before.
+      const { squares, takeOut, start } = hintFor(board, answer[0]);
+      setHint(null);
+      window.setTimeout(() => setHint(squares), 30);
+      const full = takeOut === undefined ? null : board[takeOut];
+      if (full) {
+        setSelected(full.uid);
+        setNote(`First take the ${full.hold!.map(h => lowName(h)).join(" and ")} out of the ${lowName(full.id)}.`);
+      } else if (start) {
+        setSelected(board[squares[0]]!.uid);
+        setNote(`Everything for ${lowName(answer[0].out)} is in there. Tap it to make it.`);
+      } else setNote(`Next: ${lowName(answer[0].out)}, from the pieces that wiggle.`);
+    }
+  };
+
   return (
     <div className="puzzle-screen" role="dialog" aria-modal="true" aria-label={`Puzzle for ${ITEMS[p.dish].name}`}>
       <header className="puzzle-top">
@@ -159,23 +172,9 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
           <button className="wide" disabled={solved} onClick={restart}>Start again</button>
           <button className="wide" disabled={solved} onClick={() => {
             audio.playTick();
-            const answer = solve(p, board);
-            if (answer === null) setNote(`It can't be finished from here. ${past.length ? "Undo a few steps, then ask again" : "Start again to have another go"}.`);
-            else if (answer === "lost" || !answer.length) setNote("No hint for this one just now. Try a step and ask again.");
-            else {
-              // Start the nudge afresh even if it is the same pair as before.
-              const { squares, takeOut, start } = hintFor(board, answer[0]);
-              setHint(null);
-              window.setTimeout(() => setHint(squares), 30);
-              const full = takeOut === undefined ? null : board[takeOut];
-              if (full) {
-                setSelected(full.uid);
-                setNote(`First take the ${full.hold!.map(h => lowName(h)).join(" and ")} out of the ${lowName(full.id)}.`);
-              } else if (start) {
-                setSelected(board[squares[0]]!.uid);
-                setNote(`Everything for ${lowName(answer[0].out)} is in there. Tap it to make it.`);
-              } else setNote(`Next: ${lowName(answer[0].out)}, from the pieces that wiggle.`);
-            }
+            // Working it out can take a second late on: say so first.
+            setNote("Looking…");
+            window.setTimeout(giveHint, 30);
           }}>Free hint</button>
         </div>
       </footer>
@@ -185,15 +184,13 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
         </Panel>
       )}
       {won !== null && (
-        <div className="shade centre">
-          <section className="panel card" role="dialog" aria-modal="true">
-            <p className="kicker">Solved!</p>
-            <div className="unlock"><Art id={p.dish} /><h2>{ITEMS[p.dish].name}</h2><p>{won.coins ? tooBig(state, p.dish) ? "The recipe is yours. Customers will order it once your stalls are better." : "The recipe is yours. Customers can order it now." : "You already have this recipe."}</p></div>
-            {won.coins > 0 && <p className="gift"><Art id="coin" />+{won.coins}<Art id="energy" />+{won.energy}</p>}
-            {onNext && <button className="wide go" onClick={onNext}>Next puzzle</button>}
-            <button className={onNext ? "wide" : "wide go"} onClick={onClose}>Back to the kitchen</button>
-          </section>
-        </div>
+        <Card>
+          <p className="kicker">Solved!</p>
+          <div className="unlock"><Art id={p.dish} /><h2>{ITEMS[p.dish].name}</h2><p>{won.coins ? tooBig(state, p.dish) ? "The recipe is yours. Customers will order it once your stalls are better." : "The recipe is yours. Customers can order it now." : "You already have this recipe."}</p></div>
+          {won.coins > 0 && <p className="gift"><Art id="coin" />+{won.coins}<Art id="energy" />+{won.energy}</p>}
+          {onNext && <button className="wide go" onClick={onNext}>Next puzzle</button>}
+          <button className={onNext ? "wide" : "wide go"} onClick={onClose}>Back to the kitchen</button>
+        </Card>
       )}
     </div>
   );

@@ -55,8 +55,8 @@ export const MENU = `
 43 mintfrappe blender espresso+ice3+sweet4+syr4 | Peppermint mocha frappé | drink cold sweet spoon?
 44 honeylatte board espresso+milk1+nut4 | Honey latte | drink hot sweet
 47 coconutlatte blender espresso+milk1+ice3+trop4 | Iced coconut latte | drink cold sweet? savoury?
-49 almondlatte blender espresso+milk1+nut1 | Almond latte | drink hot sweet? savoury?
-50 pistlatte blender espresso+milk1+pist | Pistachio latte | drink hot sweet? savoury?
+49 almondlatte board espresso+milk1+nut1 | Almond latte | drink hot sweet? savoury?
+50 pistlatte board espresso+milk1+pist | Pistachio latte | drink hot sweet? savoury?
 57 hightea board tea4+scones+strawberrytart | High tea | hot? cold? sweet? savoury? hands?
 # juice
 4 applejuice blender apple | Apple juice | drink cold sweet
@@ -321,19 +321,14 @@ P28 breakfastwaffles board waffles+baconeggs+syr5 | Breakfast waffles | hot swee
 0 -beanpatty pan kidney+crumbs+spice1 | Spicy bean patty
 8 saladsandwich board bread+salad2+salad3+root3 | Salad sandwich | cold savoury hands crunchy?
 0 -patty grill meat3 | Grilled patty
-10 grilledchicken grill chick3 | Grilled chicken | hot savoury
 0 -chickbacon grill chick3+meat1 | Grilled chicken and bacon
 0 -baconpatty grill meat3+meat1 | Bacon-topped patty
 11 crabsandwich board bread+crab+mayo+salad2 | Crab sandwich | cold savoury hands
 12 salmonbagel board bagel+grilledsalmon+milk4 | Salmon bagel | hot? cold? savoury hands
 13 tunasandwich board bread+tunasteak+mayo+salad3 | Tuna sandwich | cold savoury hands
-13 grilledpork grill pork+soy | Soy-grilled pork | hot savoury
 P13 baconburger board buns+baconpatty+milk4 | Bacon cheeseburger | hot savoury hands crunchy?
-14 crispychicken fryer chick3+crumbs | Crispy chicken | hot savoury hands? crunchy
-14 falafel fryer chickpeas+spice3+spice4 | Falafel | hot savoury hands crunchy
 15 fishburger board buns+batteredfish+mayo+salad2 | Fish burger | hot savoury hands crunchy?
 0 -mushpatty grill meat3+mush2 | Mushroom-topped patty
-16 grilledmush grill mush3+spice3 | Grilled mushroom | hot savoury
 17 hotdog board baguette+sausages+ketchup | Hot dog | hot savoury hands
 18 bruschetta board bread+salad4+spice3 | Bruschetta | hot? cold? savoury hands crunchy
 19 mushburger board buns+grilledmush+salad2 | Mushroom burger | hot savoury hands
@@ -361,9 +356,6 @@ P13 baconburger board buns+baconpatty+milk4 | Bacon cheeseburger | hot savoury h
 40 lobsterroll board buns+grilledlobster+mayo | Lobster roll | hot? cold? savoury hands
 46 panini waffle bread+milk4+salad4 | Toasted panini | hot savoury hands crunchy
 P47 muffuletta board bread+cured2+fine1+olives | Deli stack | hot? cold? savoury hands
-28 naan clay dough+yogurt | Naan bread | hot savoury hands
-29 tandoori clay chick3+spice4+yogurt | Tandoori chicken | hot savoury
-30 garlicnaan clay dough+spice3 | Garlic naan | hot savoury hands
 51 tandooriwrap board naan+tandoori+salad3 | Tandoori chicken wrap | hot savoury hands
 52 truffleburger board buns+patty+milk4+mush4 | Truffle burger | hot savoury hands
 53 hamsandwich board bread+cured1+mustard | Ham and mustard sandwich | cold savoury hands
@@ -378,7 +370,6 @@ P47 muffuletta board bread+cured2+fine1+olives | Deli stack | hot? cold? savoury
 58 pulledroll board buns+pulledchicken+root3+mayo | Pulled chicken roll | hot savoury hands
 P58 towerburger board buns+baconpatty+salad4+pickles | Tower burger | hot savoury hands
 59 philly board baguette+slowbeef+milk4+root2 | Cheesesteak baguette | hot savoury hands
-59 pulledpork slow pork+bbqsauce | Pulled pork | hot savoury
 59 pulledporkbun board buns+pulledpork+apple | Pulled pork and apple bun | hot savoury hands
 # pizza
 10 pizza oven dough+tomsauce+milk4 | Pizza | hot savoury hands
@@ -474,7 +465,9 @@ P5 loadedpotato board bakedpotato+milk4 | Loaded potato | hot savoury
 12 fries fryer root4 | Fries | hot savoury hands crunchy
 13 grilledcorn grill corn2+milk3 | Grilled corn | hot savoury hands? crunchy?
 14 sweetfries fryer sweetpot | Sweet potato fries | hot savoury sweet? hands crunchy
+14 falafel fryer chickpeas+spice3+spice4 | Falafel | hot savoury hands crunchy
 15 rings fryer root2+flour2 | Onion rings | hot savoury hands crunchy
+16 grilledmush grill mush3+spice3 | Grilled mushroom | hot savoury
 P16 chocpopcorn pot corn1+sweet4+milk3 | Chocolate popcorn | hot? cold? sweet hands crunchy
 17 garlicmush pan mush1+spice3+milk3 | Garlic mushrooms | hot savoury
 P17 fritters fryer corn3+flour2+egg1 | Corn fritters | hot savoury hands? crunchy
@@ -548,9 +541,12 @@ P56 sushiboat board sushi+grilledlobster+salad3+soy | Sushi boat | hot? cold? sa
 14 roastbeef oven joint+root4 | Roast beef | hot savoury
 9 roastlamb oven lamb+root4 | Roast lamb | hot savoury
 10 steak grill meat4 | Grilled steak | hot savoury
+10 grilledchicken grill chick3 | Grilled chicken | hot savoury
 12 wings grill chick1+sweet3 | Sticky wings | hot savoury hands?
 13 stickyribs grill ribs+bbqsauce | Sticky barbecue ribs | hot savoury hands
+13 grilledpork grill pork+soy | Soy-grilled pork | hot savoury
 14 friedchicken fryer chick2+flour2 | Fried chicken | hot savoury hands crunchy
+14 crispychicken fryer chick3+crumbs | Crispy chicken | hot savoury hands? crunchy
 15 chickenchips board friedchicken+fries | Chicken and chips | hot savoury hands? crunchy
 16 roastduck oven duck+trop2 | Roast duck with orange | hot savoury sweet?
 17 schnitzel pan pork+crumbs+egg1 | Pork schnitzel | hot savoury crunchy
@@ -579,6 +575,7 @@ P42 smokeplatter board brisket+wings+grilledcorn | Smokehouse platter | hot savo
 58 beefpie oven pastry+slowbeef | Beef pie | hot savoury hands? crunchy?
 59 beefpotato board bakedpotato+slowbeef+milk4 | Beef-loaded potato | hot savoury
 59 lambhotpot slow lamb+root4+root2 | Lamb hotpot | hot savoury spoon?
+59 pulledpork slow pork+bbqsauce | Pulled pork | hot savoury
 P59 tastingplate board steak+garlicprawns+risotto | Chef's tasting plate | hot savoury
 60 moroccan slow thigh+chickpeas+spice4 | Moroccan chicken | hot savoury
 60 massaman slow meat4+currypaste+trop4 | Coconut beef curry | hot savoury spoon?
@@ -611,6 +608,9 @@ P22 katsucurry board batteredfish+curry+ricebowl | Crispy fish curry | hot savou
 24 sweetsour wok fish1+fruit5+salad5 | Sweet and sour prawns | hot sweet? savoury
 25 coconutcurry pot currypaste+trop4+fish1 | Coconut prawn curry | hot savoury spoon?
 26 bibimbap board ricebowl+friedegg+root3+salad3 | Fried egg rice bowl | hot savoury spoon?
+28 naan clay dough+yogurt | Naan bread | hot savoury hands
+29 tandoori clay chick3+spice4+yogurt | Tandoori chicken | hot savoury
+30 garlicnaan clay dough+spice3 | Garlic naan | hot savoury hands
 P27 burritobowl board ricebowl+guacamole+kidney | Burrito bowl | hot? cold? savoury spoon?
 P32 satay grill salad5+root2+nut3 | Vegetable satay | hot savoury hands? crunchy?
 P35 biryani clay ricebowl+spice4+chick3 | Biryani | hot savoury spoon?

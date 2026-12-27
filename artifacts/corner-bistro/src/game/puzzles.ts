@@ -1,13 +1,13 @@
 // Board puzzles: a small fixed set of pieces, one dish to make from them, no generators.
 //
-// Frozen pieces can be seen but not moved. Dropping a match onto one thaws
-// it. Hidden squares show what they hold, still frozen, once a piece next to them has thawed. The boards themselves are in puzzle-data.ts,
-// made and checked by tools/make-puzzles.mjs.
+// Frozen pieces can be seen but not moved. Dropping a match onto one thaws it.
+// Hidden squares show what they hold, still frozen, once a piece next to them has thawed.
+// The boards themselves are in puzzle-data.ts, made and checked by tools/make-puzzles.mjs.
 
 import type { Recipe } from "./content.ts";
 import { ITEMS, PUZZLE_DISHES, RECIPES, RECIPE_FOR, deviceMatches, isVessel, nextInChain, partsFor, unlockLevel } from "./content.ts";
-import { readyIn, startsAlone } from "./engine.ts";
-import type { DropKind, GameEvent, Piece } from "./engine.ts";
+import { nearestEmpty, readyIn, startsAlone } from "./engine.ts";
+import type { DropKind, GameEvent, GameState, Piece } from "./engine.ts";
 import { PUZZLE_DATA } from "./puzzle-data.ts";
 
 export interface Puzzle {
@@ -21,6 +21,9 @@ export type PuzzleBoard = (Piece | null)[];
 
 /** In level order; the first belongs to level 2. */
 export const PUZZLES: Puzzle[] = PUZZLE_DATA.map(([level, cols, cells]) => ({ level, dish: PUZZLE_DISHES[level], cols, cells: cells.split(" ") }));
+
+/** The first one that is open and not solved yet. */
+export const nextPuzzle = (s: GameState): Puzzle | undefined => PUZZLES.find(p => p.level <= s.level && !s.puzzles[p.level]?.done);
 
 /** What can be cooked here: everything ordinary up to this level, and the new dish. */
 const knowsFor = (p: { level: number; dish: string }) => (id: string) => id === p.dish || (!ITEMS[id].secret && !ITEMS[id].puzzle && unlockLevel(id) <= p.level);
@@ -63,15 +66,6 @@ export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: 
 const besides = (at: number, cols: number, cells: number): number[] =>
   [at % cols ? at - 1 : -1, at % cols < cols - 1 ? at + 1 : -1, at - cols, at + cols].filter(i => i >= 0 && i < cells);
 
-function nearestFree(board: PuzzleBoard, from: number, cols: number): number {
-  let best = -1, far = Infinity;
-  board.forEach((x, i) => {
-    const d = (Math.floor(i / cols) - Math.floor(from / cols)) ** 2 + ((i % cols) - (from % cols)) ** 2;
-    if (!x && d < far) [best, far] = [i, d];
-  });
-  return best;
-}
-
 export interface PuzzleResult { board: PuzzleBoard; events: GameEvent[]; solved: boolean }
 
 /** A number no piece has, not even one inside a device. */
@@ -85,7 +79,7 @@ function finish(p: Puzzle, board: PuzzleBoard, at: number, out: string, events: 
     events.push({ t: "combine", uid, at, id: out });
   } else {
     device.hold = [];
-    const to = nearestFree(board, at, p.cols);
+    const to = nearestEmpty(board, at, p.cols);
     board[to] = { uid, id: out };
     events.push({ t: "cooked", uid, from: at, to, id: out });
   }
@@ -145,7 +139,7 @@ export function puzzleEmpty(p: Puzzle, before: PuzzleBoard, at: number): PuzzleR
   const events: GameEvent[] = [];
   let uid = Math.max(...board.map(x => x?.uid ?? 0));
   for (const id of board[at]?.hold?.splice(0) ?? []) {
-    const to = nearestFree(board, at, p.cols);
+    const to = nearestEmpty(board, at, p.cols);
     board[to] = { uid: ++uid, id };
     events.push({ t: "spawn", uid, from: at, to });
   }

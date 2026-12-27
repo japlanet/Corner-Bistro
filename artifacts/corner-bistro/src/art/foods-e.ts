@@ -9,13 +9,9 @@ const chilli = (x: number, y: number, k: number, a: number, f = "#e0301f"): S =>
   at(p("M12 20c8-8 20 0 26 13 4 9 11 13 20 13-10 10-29 8-37-6-4-7-10-11-9-20z", f) + l("M20 23c6 1 10 7 14 14", "#ff9a7a", 3) + p("M8 14c6-5 15-1 15 7-5 5-10 6-14 2-3-3-3-6-1-9z", "#5ea145") + l("M10 15L5 5", "#3f7a33", 5), x, y, k, a);
 const claw = (x: number, y: number, k: number, a: number, f = "#e8523a", d = "#a52c20"): S =>
   at(p("M25 60c-1-6-2-11-4-16C8 36 8 16 22 4c1 9 4 15 9 20 2-8 9-14 18-13 4 16-2 29-14 34 0 5 1 10 3 15z", f) + l("M23 45c4 2 8 2 12 0", d, 3) + l("M17 28c0-5 1-9 3-13", "#ffc2ac", 3, 0.8), x, y, k, a);
-const mushroom = (x: number, y: number, k: number, a = 0, f = "#a86f45"): S =>
-  at(p("M23 34h18c-1 8 2 14 3 19-6 5-18 5-24 0 1-5 4-11 3-19z", "#f6e6cb") + p("M5 33C5 16 19 7 32 7s27 9 27 26c-8 7-46 7-54 0z", f) + ne(22, 19, 7, 4, "#fff", 0.35), x, y, k, a);
 const orangeSlice = (x: number, y: number, k = 1): S =>
   c(x, y, 9 * k, "#ef7a14") + ne(x, y, 7.2 * k, 7.2 * k, "#ffe3b3") + ne(x, y, 6.2 * k, 6.2 * k, "#fb9c2c") + l(`M${x} ${y - 6 * k}v${12 * k}M${x - 5.2 * k} ${y - 3 * k}l${10.4 * k} ${6 * k}M${x - 5.2 * k} ${y + 3 * k}l${10.4 * k} ${-6 * k}`, "#ffe3b3", 1.3);
 const basil = (x: number, y: number, k: number, a: number): S => at(p("M32 6c17 10 19 34 0 52C13 40 15 16 32 6z", "#5fae45") + l("M32 16v34", "#2f7030", 3.4), x, y, k, a);
-const walnut = (x: number, y: number, k: number, a = 0): S =>
-  at(p("M32 8c6-5 14-2 15 4 8 1 11 9 7 14 5 6 2 14-5 15-1 8-9 11-17 7-8 4-16 1-17-7-7-1-10-9-5-15-4-5-1-13 7-14 1-6 9-9 15-4z", "#c08650") + l("M32 12v34M24 16c-3 4 3 7-1 11s-4 6-1 11M40 16c3 4-3 7 1 11s4 6 1 11", "#7d4c26", 3.4), x, y, k, a);
 const truffle = (x: number, y: number, rx: number, ry = rx): S =>
   ne(x, y + 0.7, rx + 0.5, ry + 0.4, "#2b1b16", 0.85) + ne(x, y, rx, ry, "#33241f") + ne(x, y, rx * 0.84, ry * 0.84, "#574239") +
   l(`M${x - rx * 0.6} ${y + ry * 0.1}q${rx * 0.3} ${-ry * 0.6} ${rx * 0.6} ${-ry * 0.1}t${rx * 0.6} ${-ry * 0.2}M${x - rx * 0.4} ${y + ry * 0.5}q${rx * 0.4} ${-ry * 0.4} ${rx * 0.8} ${-ry * 0.1}M${x - rx * 0.1} ${y - ry * 0.6}l${rx * 0.4} ${ry * 0.15}`, "#f3e2c6", 1);

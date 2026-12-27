@@ -1,4 +1,4 @@
-import { crispBacon, dots, e, fishShape, friedEgg, l, ne, p, plate, q, r, ringPath, shrimp, type S } from "./kit.ts";
+import { crispBacon, dots, e, friedEgg, l, ne, p, plate, q, r, ringPath, shrimp, type S } from "./kit.ts";
 
 // Sandwiches, burgers, rolls and pizzas.
 

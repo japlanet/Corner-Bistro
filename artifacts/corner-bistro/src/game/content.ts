@@ -176,7 +176,7 @@ export const SHELVES: { id: string; name: string }[] = [
 /** Prizes of the board puzzles, one for each level. See puzzles.ts. */
 export const PUZZLE_DISHES: Record<number, string> = {};
 
-// The coffee menu: every mix of size, milk, syrup and ice, put together on the prep station.
+// menu.ts, one dish a line.
 const VESSELS: Record<string, string> = { bowl: "glass2", stand: "glass3" };
 let shelf = "";
 for (const line of MENU.trim().split("\n")) {
@@ -192,6 +192,7 @@ for (const line of MENU.trim().split("\n")) {
     PUZZLE_DISHES[from] = id;
   }
 }
+// The coffee menu: every mix of size, milk, syrup and ice, put together on the prep station.
 const BASE = { single: "espresso", decaf: "decaf", xl: "xlcoffee" };
 for (const c of COFFEES) {
   if (c.id === BASE[c.size]) continue;
@@ -223,6 +224,8 @@ export interface Favourite {
   steps: [Recipe, Recipe];
 }
 export const NAMES = ["Rosie", "Amara", "Theo", "Margaret", "Leila", "Marcus", "Walter", "Sofia", "Desmond", "Freya", "Diego", "Nia", "Dorothy", "Hassan", "Priya", "Callum"];
+/** Things to work out behind every regular's dish. */
+export const SECRET_STEPS = 2;
 export const FAVOURITES: Favourite[] = [];
 
 function favourite(name: string, dishId: string, dishName: string, [prep, via1, in1]: [string, string, string[]], [via2, in2]: [string, string[]]) {
@@ -387,8 +390,9 @@ export function stepsBehind(id: string, seen = new Set<string>()): number {
 export const MOST_STEPS = 4;
 
 /** Level at which a chain is first good for something. Its stall holds it back until then. */
+const chainLevel: Record<string, number> = {};
 export const chainFrom = (chain: string): number =>
-  Math.min(...CHAINS[chain].items.flatMap(i => [...(ITEMS[i].serve ? [i] : []), ...usedIn(i, x => ITEMS[x].serve && !ITEMS[x].secret && !ITEMS[x].puzzle).map(r => r.out)].map(orderedFrom)));
+  chainLevel[chain] ??= Math.min(...CHAINS[chain].items.flatMap(i => [...(ITEMS[i].serve ? [i] : []), ...usedIn(i, x => ITEMS[x].serve && !ITEMS[x].secret && !ITEMS[x].puzzle).map(r => r.out)].map(orderedFrom)));
 
 /** Close relatives: steps of one merge chain, or a food and something made directly from it. */
 export function related(a: string, b: string): boolean {

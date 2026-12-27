@@ -38,7 +38,6 @@ export const ice = (x: number, y: number, a = 0): S => `<rect x="${x}" y="${y}" 
 
 // -- parts used by several dishes ----------------------------------------------
 export const bean = p("M14 38C10 22 28 8 42 14s12 26-4 34S18 52 14 38z", "#8a5233") + l("M20 44c6-10 8-6 14-14s4-10 9-13", "#5b321e", 3) + q("M19 32c1-7 7-13 14-14-6 4-10 8-11 14z", "#fff", 0.28);
-export const cocoaTop = "#7b4427";
 export const leaf = (x: number, y: number, k = 1, a = 0, f = "#6fae4b"): S => at(p("M32 8c14 10 16 30 0 48C16 38 18 18 32 8z", f) + l("M32 18v34", "#3f7a33", 2), x, y, k, a);
 export const mint = (x: number, y: number): S => q(`M${x} ${y}c-7-1-9-6-8-9 6-1 9 3 8 9zM${x} ${y}c1-7 6-9 10-8 0 6-4 9-10 8z`, "#57a04a");
 export const tomatoSlice = (x: number, y: number, rr: number): S => c(x, y, rr, "#e4553d") + ne(x, y, rr * 0.7, rr * 0.7, "#f38a6b") + dots([[x - rr * 0.3, y - rr * 0.2], [x + rr * 0.3, y - rr * 0.2], [x, y + rr * 0.35]], rr * 0.16, "#ffe2a8");

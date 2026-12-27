@@ -1,4 +1,4 @@
-import { at, bowl, c, cookedSausage, crispBacon, cup, dots, e, friedEgg, fry, glass, ice, INK, l, lemonSlice, lobster, ne, p, plate, q, r, shrimp, tomatoSlice, type S } from "./kit.ts";
+import { at, c, cookedSausage, crispBacon, cup, dots, e, friedEgg, fry, glass, ice, INK, l, lemonSlice, lobster, ne, p, q, r, shrimp, tomatoSlice, type S } from "./kit.ts";
 
 // Hot savoury dishes: chicken in all its forms, soups, rice, noodles, bakes and the big platters.
 

@@ -7,10 +7,10 @@ import type { S } from "./kit.ts";
 const put = (s: S, x: number, y: number, k = 1, a = 0): S => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})">${s}</g>`;
 const dish = (rim: S, inner = "#fff", y = 50, rx = 30, ry = 9.5): S => e(32, y, rx, ry, rim) + ne(32, y - 1.2, rx - 6, ry - 3.2, inner);
 /** The front half of a cake's rim, as a curve from left to right. */
-const arc = (x: number, y: number, rx: number, ry: number): S => `c0 ${ry * 1.33} ${rx * 2} ${ry * 1.33} ${rx * 2} 0`;
+const arc = (rx: number, ry: number): S => `c0 ${ry * 1.33} ${rx * 2} ${ry * 1.33} ${rx * 2} 0`;
 /** Round cake layer: top centre at x, y. */
 const tier = (x: number, y: number, rx: number, ry: number, h: number, side: S, top = side): S =>
-  p(`M${x - rx} ${y}v${h}${arc(x, y, rx, ry)}v${-h}z`, side) + e(x, y, rx, ry, top);
+  p(`M${x - rx} ${y}v${h}${arc(rx, ry)}v${-h}z`, side) + e(x, y, rx, ry, top);
 /** Stripe round the side of a cake. */
 const band = (x: number, y: number, rx: number, ry: number, f: S, sw = 3): S => l(`M${x - rx + 1.2 + sw / 2} ${y + 0.6}c2 ${ry * 1.3} ${rx * 2 - 6.4 - sw} ${ry * 1.3} ${rx * 2 - 2.4 - sw} 0`, f, sw);
 /** Icing over the top of a cake, running down in drips of the given lengths. */

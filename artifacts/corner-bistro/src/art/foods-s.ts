@@ -94,8 +94,6 @@ const lime = (x: number, y: number, k = 1): S => c(x, y, 9 * k, "#6fb52c") + ne(
 const chilli = p("M-12-3c6 4 13 4 19-1 2-2 6 0 5 3C7 8-6 8-13-1c-1-1 0-3 1-2z", "#e0301f") + l("M11-3c2-1 3-3 3-5", "#4d8a35", 2.800);
 /** Shreds of pulled pork filling a mound about 56 wide. */
 const PORK = ["M-25 5c4-9 11-5 15-11", "M-18 9c3-9 9-5 13-14", "M-8 10c1-9 9-6 11-16", "M4 10c-1-8 8-7 8-15", "M14 9c0-7 8-6 7-13", "M23 7c1-5 4-6 2-11", "M-22-1c4 5 9 1 14 6", "M-3 0c5 4 9 0 13 5", "M10-3c4 4 8 1 12 4"];
-/** A thick cooked patty lying on a table, 58 wide. */
-const pattyDisc = p("M3 38C3 24 61 24 61 38v7C61 60 3 60 3 45z", "#5e2c18") + ne(32, 38, 27.500, 9.800, "#8f4a29") + dots([[12, 50], [22, 54], [34, 55], [45, 53], [55, 48]], 1.300, "#3f1b0e");
 /** Baguette, open along the front, drawn level round 0,0 and 62 long. */
 const subBack = p("M-31 2C-33-10-23-15-12-15L12-15C23-15 33-10 31 2z", CRUST) + q("M-27 2C-27-7-19-10.500-11-10.500L11-10.500C19-10.500 27-7 27 2z", CRUMB);
 const subFront = p("M-32 1C-22 5 22 5 32 1 33 11 23 15 12 15L-12 15C-23 15-33 11-32 1z", BUN) + l("M-24 7l6 4M-10 8.500l6 4M4 8.500l6 4M18 7.500l5 3", "#fae0ac", 2.400);

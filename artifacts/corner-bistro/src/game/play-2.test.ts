@@ -2,4 +2,4 @@
 import test from "node:test";
 import { playThrough } from "./player.ts";
 
-test("every order from the first level to past the last unlock can be filled: player 2", () => playThrough([2]));
+test("every order from the first level to past the last unlock can be filled: player 2", () => { playThrough([2]); });

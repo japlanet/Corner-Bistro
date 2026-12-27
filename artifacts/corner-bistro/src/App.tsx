@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "./audio/engine";
-import { Board } from "./components/Board";
+import { Board, useSparks } from "./components/Board";
 import type { BoardHandle } from "./components/Board";
 import { Art } from "./components/Art";
 import { Orders } from "./components/Orders";
 import { Tray } from "./components/Tray";
-import { Book, ItemSheet, LessonCard, LevelUp, NextLevel, OnShelf, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
-import type { Lesson, BookTab } from "./components/Sheets";
+import { ItemSheet, OrderSheet, Shop, Storage } from "./components/Sheets";
+import { OnShelf } from "./components/HowTo";
+import { Settings } from "./components/Settings";
+import { Book } from "./components/Book";
+import type { BookTab } from "./components/Book";
+import { LessonCard, LevelUp, NextLevel } from "./components/LevelCards";
+import type { Lesson } from "./components/LevelCards";
 import { RegularCard, TestKitchen } from "./components/Regulars";
 import { PuzzleScreen } from "./components/Puzzles";
-import { PUZZLES } from "./game/puzzles";
+import { PUZZLES, nextPuzzle } from "./game/puzzles";
 import { RiddleCard, RiddleSheet } from "./components/Riddles";
 import { EnergyChip, EnergySheet, GameScreen } from "./components/Games";
 import type { GameId } from "./game/games";
-import { DOUGH_LEVEL, STAND_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches } from "./game/content";
+import { CHAINS, DOUGH_LEVEL, STAND_LEVEL, FAVOURITES, ITEMS, SECRET_STEPS, lowName, deviceMatches } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
-import { SAVE_KEY, isHandSave, isOldSave, parseSave } from "./game/save";
+import { changedElsewhere, earlier, leaveBehind, load, read, save, swapWithEarlier, write } from "./game/slot";
 
 export type Sheet =
   | { name: "shop" | "settings" | "storage" | "level" | "energy"; /** It opened by itself, because energy ran out. */ sudden?: boolean }
@@ -27,11 +32,6 @@ export type Sheet =
   | { name: "item"; id: string; back?: Sheet }
   | { name: "order"; uid: number; pick?: string };
 
-export interface Fx {
-  key: number;
-  at: number;
-  kind: "spark" | "combine" | "thaw";
-}
 interface Toast {
   key: number;
   text: string;
@@ -39,73 +39,9 @@ interface Toast {
 }
 
 const COOK_MS = 1700;
-const readFlag = (key: string) => {
-  try {
-    return localStorage.getItem(key) !== "false";
-  } catch {
-    return true;
-  }
-};
-const read = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-/** False if it could not be kept: private browsing, or full storage. Play goes on regardless. */
-const write = (key: string, value: string): boolean => {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-const ASIDE = SAVE_KEY + "-unreadable";
-const EARLIER = SAVE_KEY + "-previous";
-/** The text in storage as this copy of the game last knew it, to notice another copy playing on. */
-let stored: string | null = null;
-/** Equipment an update has added at levels this save had already passed. */
-const arrived: string[] = [];
-/** This save knew dough before it needed a bowl. */
-let relearn = false;
-/** This save still put food together by hand. */
-let unhanded = false;
-/** The text that was kept, or null if there was no room. */
-const keep = (key: string, s: GameState): string | null => {
-  const full = JSON.stringify(s);
-  // Undo steps of half-done puzzles take the most room: if space is short, keep the rest.
-  const lean = () => JSON.stringify({ ...s, puzzles: Object.fromEntries(Object.entries(s.puzzles).map(([k, x]) => [k, { ...x, past: undefined }])) });
-  for (const text of [() => full, lean]) {
-    const t = text();
-    if (write(key, t)) return t;
-  }
-  return null;
-};
-const save = (s: GameState): boolean => {
-  const t = keep(SAVE_KEY, s);
-  if (t !== null) stored = t;
-  return t !== null;
-};
-const load = () => {
-  const raw = read(SAVE_KEY);
-  stored = raw;
-  const saved = parseSave(raw, arrived);
-  unhanded = !!saved && isHandSave(raw);
-  relearn = !!saved && saved.level >= DOUGH_LEVEL && isOldSave(raw);
-  // Never lose progress to a bug: a save this version cannot read is set aside, and picked up again by one that can.
-  const aside = read(ASIDE);
-  const rescued = parseSave(aside);
-  if (rescued && rescued.level > (saved?.level ?? 0)) {
-    if (save(rescued)) localStorage.removeItem(ASIDE);
-    return rescued;
-  }
-  // Played past since: left there, it would come back over a bistro that starts again.
-  if (rescued) localStorage.removeItem(ASIDE);
-  if (raw && !saved && !aside) write(ASIDE, raw);
-  return saved;
-};
+/** How long a message stays: long enough to read it. */
+const readingTime = (text: string) => Math.min(7000, Math.max(2000, 1200 + 55 * text.length));
+const readFlag = (key: string) => read(key) !== "false";
 
 /** Cake stands have come up, and nobody has explained them yet. */
 const standNews = (s: GameState) => s.level >= STAND_LEVEL && !s.standShown;
@@ -113,19 +49,23 @@ const standNews = (s: GameState) => s.level >= STAND_LEVEL && !s.standShown;
 const nextLesson = (s: GameState): Lesson | null => (standNews(s) ? "stand" : s.level > 1 && !s.energyShown ? "energy" : null);
 
 export default function App() {
-  const [state, setState] = useState<GameState>(() => load() ?? E.newGame());
+  const [loaded] = useState(load);
+  const [state, setState] = useState<GameState>(() => loaded.state ?? E.newGame());
   const live = useRef(state);
   const board = useRef<BoardHandle>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(() =>
-    arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, energy: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
-  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : unhanded ? "prep" : nextLesson(state)));
+  /** The card for a finished level, or for equipment that came with an update. */
+  const [levelCard, setLevelCard] = useState<Extract<GameEvent, { t: "level" }> | null>(() => {
+    const { arrived } = loaded;
+    return arrived.length ? { t: "level", level: state.level, unlocked: arrived, dishes: [], coins: 0, energy: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null;
+  });
+  const [lesson, setLesson] = useState<Lesson | null>(() => loaded.lesson ?? nextLesson(state));
   /** What was chosen on the level card, for when the cards after it are done: a puzzle's level, or opening up. */
   const [after, setAfter] = useState<number | "doors" | null>(null);
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
-  const [fx, setFx] = useState<Fx[]>([]);
+  const [fx, sparkle] = useSparks();
   const [toast, setToast] = useState<Toast | null>(null);
   const [hint, setHint] = useState<number[] | null>(null);
   /** Goes up with every action, even one that changes nothing, so the hint timer starts again. */
@@ -136,8 +76,11 @@ export default function App() {
   const serial = useRef(1);
   /** The selected piece, for the gestures. */
   const picked = useRef<number | null>(null);
+  const servedAt = useRef(-Infinity);
+  const filledAt = useRef(-Infinity);
   picked.current = selected;
   const paired = useRef(new Set<string>());
+  const told = useRef(new Set<string>());
 
   audio.sfxEnabled = sfx;
   useEffect(() => audio.setMusic(music), [music]);
@@ -156,11 +99,6 @@ export default function App() {
         setState(result.state);
         setUnsaved(!save(result.state));
       }
-      const sparkle = (at: number, kind: Fx["kind"]) => {
-        const key = serial.current++;
-        setFx(list => [...list, { key, at, kind }]);
-        window.setTimeout(() => setFx(list => list.filter(f => f.key !== key)), 650);
-      };
       for (const ev of result.events) {
         switch (ev.t) {
           case "spawn":
@@ -184,6 +122,12 @@ export default function App() {
             break;
           case "insert":
             audio.playInsert();
+            setSelected(result.state.board[ev.at]?.uid ?? null);
+            break;
+          case "fill":
+            filledAt.current = performance.now();
+            audio.playInsert();
+            board.current?.gather(ev.foods, ev.at);
             setSelected(result.state.board[ev.at]?.uid ?? null);
             break;
           case "cook": {
@@ -296,10 +240,12 @@ export default function App() {
             if (ev.level === DOUGH_LEVEL) setLesson("first");
             else setLesson(nextLesson(result.state));
             setSelected(null);
-            setLevel(ev);
+            setLevelCard(ev);
             break;
         }
       }
+      // A message would lie over the buttons of the card.
+      if (result.events.some(ev => ["level", "regular", "riddle"].includes(ev.t) || (ev.t === "solved" && ev.done))) setToast(null);
       setHint(null);
       setMoves(n => n + 1);
     },
@@ -326,17 +272,18 @@ export default function App() {
   useEffect(() => {
     const unlock = () => audio.unlock();
     const hidden = () => audio.setHidden(document.visibilityState === "hidden");
-    window.addEventListener("pointerup", unlock);
+    // Before the board hears of it, or the first tap would be silent.
+    window.addEventListener("pointerup", unlock, true);
     document.addEventListener("visibilitychange", hidden);
     navigator.storage?.persist?.().catch(() => undefined);
     return () => {
-      window.removeEventListener("pointerup", unlock);
+      window.removeEventListener("pointerup", unlock, true);
       document.removeEventListener("visibilitychange", hidden);
     };
   }, []);
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2000);
+    const t = window.setTimeout(() => setToast(null), readingTime(toast.text));
     return () => window.clearTimeout(t);
   }, [toast]);
   useEffect(() => {
@@ -356,7 +303,7 @@ export default function App() {
     setState(next);
     setSelected(null);
     setSheet(null);
-    setLevel(null);
+    setLevelCard(null);
     setLesson(nextLesson(next));
     setAfter(null);
     setNews(null);
@@ -368,12 +315,8 @@ export default function App() {
     // Food left cooking when the board was full comes out once a square is free.
     ready.current = new Set(live.current.board.flatMap(p => (p?.cook ? [p.uid] : [])));
     const check = () => {
-      const now = read(SAVE_KEY);
-      if (!now || now === stored) return;
-      const next = parseSave(now);
-      if (!next) return;
-      stored = now;
-      adopt(next);
+      const next = changedElsewhere();
+      if (next) adopt(next);
     };
     window.addEventListener("storage", check);
     window.addEventListener("pageshow", check);
@@ -393,13 +336,30 @@ export default function App() {
       const again = picked.current === p.uid;
       setSelected(p.uid);
       const kind = ITEMS[p.id].kind;
-      if (kind === "gen") act(E.tapGenerator(live.current, at));
-      else if (E.canPour(live.current, p.id)) {
-        act(E.pourOut(live.current, at));
-        setSelected(live.current.board[at]!.uid);
+      const { pick } = E.filling(live.current, at);
+      if (kind === "gen") {
+        const { chains, short } = E.needs(live.current);
+        const only = live.current.focus[p.id];
+        const result = E.tapGenerator(live.current, at);
+        act(result);
+        // Set for an earlier order, and easily forgotten. Said once for each set of orders.
+        const once = [p.id, ...live.current.orders.map(o => o.uid)].join();
+        if (only && result.events.some(e => e.t === "spawn") && !chains.has(only) && [...short].some(c => CHAINS[c].gen === p.id) && !told.current.has(once)) {
+          told.current.add(once);
+          say(`This stall is set to give only ${CHAINS[only].name.toLowerCase()}.`, p.id);
+        }
+      } else if (E.canPour(live.current, p.id)) {
+        // The first tap on milk that a customer's dish needs only says so.
+        if (!again && E.milkWanted(live.current)) audio.playTick();
+        else {
+          act(E.pourOut(live.current, at));
+          setSelected(live.current.board[at]!.uid);
+        }
       }
-      // The first tap shows what is in there, so that reaching for Take out never makes something.
-      else if (again && E.readyIn(p, id => E.canMake(live.current, id))) act(E.start(live.current, at));
+      // The second half of a double tap: what went in may be a dish already, but not the one that was wanted.
+      else if (again && pick && !pick.add.length && performance.now() - filledAt.current < 400) audio.playTick();
+      // For a dish nobody ordered the first tap shows what is in there, so that reaching for Take out never makes something.
+      else if (pick && (again || (pick.asked && pick.add.length))) act(E.fill(live.current, at, pick.out));
       else if (p.cook) {
         window.clearTimeout(timers.current.get(p.uid));
         ready.current.add(p.uid);
@@ -407,7 +367,7 @@ export default function App() {
         else serveUpCooked();
       } else audio.playTick();
     },
-    [act, serveUpCooked],
+    [act, say, serveUpCooked],
   );
   const drop = useCallback(
     (from: number, to: number | "storage" | "bin") => {
@@ -434,17 +394,23 @@ export default function App() {
     const board = new Set(state.board.map(p => p?.id));
     return new Set(state.storage.map(p => p.id).filter(id => !board.has(id)));
   }, [state]);
-  const waiting = useMemo(() => state.board.flatMap((p, i) => (E.readyIn(p, id => E.canMake(state, id)) ? [i] : [])), [state]);
+  /** What a tap on each half-filled device would do. */
+  const taps = useMemo(() => state.board.flatMap((p, i) => {
+    const pick = p?.hold?.length ? E.filling(state, i).pick : null;
+    return pick ? [{ at: i, uid: p!.uid, pick }] : [];
+  }), [state]);
   const shopNews = useMemo(() => E.shopNews(state).length > 0, [state]);
   const openItem = useCallback((id: string) => {
     audio.playTick();
     setSheet(s => (s?.name === "item" && s.id === id ? s : { name: "item", id, back: s ?? undefined }));
   }, []);
-  const open = (name: "shop" | "book" | "settings" | "storage" | "level" | "energy") => {
+  /** Change something that is not a move in the game. */
+  const note = (part: Partial<GameState>) => act({ state: { ...live.current, ...part }, events: [] });
+  const openSheet = (name: "shop" | "book" | "settings" | "storage" | "level" | "energy") => {
     audio.playTick();
     if (name === "shop") {
-      const news = E.shopNews(live.current);
-      if (news.length) act({ state: { ...live.current, shopSeen: [...live.current.shopSeen, ...news] }, events: [] });
+      const offers = E.shopNews(live.current);
+      if (offers.length) note({ shopSeen: [...live.current.shopSeen, ...offers] });
     }
     setSheet(name === "book" ? { name, tab: "dishes" } : { name });
   };
@@ -456,23 +422,26 @@ export default function App() {
     audio.playTick();
     setSheet({ name: "puzzle", level });
   };
+  /** One card at a time, in this order. */
+  const card = verdict ? "riddle" : levelCard ? "level" : lesson ? "lesson" : news ? "news" : null;
   useEffect(() => {
-    if (after === null || level || verdict || lesson || news) return;
+    if (after === null || card) return;
     setAfter(null);
     if (after === "doors") act(E.openDoors(live.current));
     else {
-      act({ state: { ...live.current, puzzleSeen: after }, events: [] });
+      note({ puzzleSeen: after });
       openPuzzle(after);
     }
-  }, [after, level, verdict, lesson, news]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nextPuzzle = PUZZLES.find(p => p.level <= state.level && !state.puzzles[p.level]?.done);
+  }, [after, card]); // eslint-disable-line react-hooks/exhaustive-deps
+  const unsolved = nextPuzzle(state);
   const newBoard = PUZZLES.some(p => p.level > state.puzzleSeen && p.level <= state.level);
   const kindOf = useCallback((from: number, to: number) => E.dropKind(state, from, to), [state]);
   const showTab = (tab: BookTab) => {
-    if (tab === "puzzles" && live.current.puzzleSeen < live.current.level) act({ state: { ...live.current, puzzleSeen: live.current.level }, events: [] });
+    if (tab === "puzzles" && live.current.puzzleSeen < live.current.level) note({ puzzleSeen: live.current.level });
     setSheet({ name: "book", tab });
   };
-  const puzzle = Object.values(state.secrets).some(x => x.step < 2 && !x.tries.length);
+  /** A regular has asked for a dish, and nothing has been tried yet. */
+  const untried = Object.values(state.secrets).some(x => x.step < SECRET_STEPS && !x.tries.length);
   /** Close what is open, back to where browsing began: from any recipe page straight to the order or book it was opened from. */
   const close = useCallback(() => setSheet(s => {
     let to: Sheet | null | undefined = s;
@@ -482,7 +451,7 @@ export default function App() {
   const back = useCallback(() => setSheet(s => (s?.name === "item" && s.back ? s.back : null)), []);
   const order = sheet?.name === "order" ? state.orders.find(o => o.uid === sheet.uid) : undefined;
 
-  const asking = FAVOURITES.findIndex((f, i) => f.person === order?.person && (state.secrets[i]?.step ?? 2) < 2);
+  const asking = FAVOURITES.findIndex((f, i) => f.person === order?.person && (state.secrets[i]?.step ?? SECRET_STEPS) < SECRET_STEPS);
 
   return (
     <OnShelf.Provider value={onShelf}>
@@ -490,17 +459,17 @@ export default function App() {
       <div className="cafe">
       <Art id={state.look ? `scene-${state.look}` : "scene"} />
       <header className="top">
-        <button className="level" onClick={() => open("level")} aria-label={`Level ${state.level}. See what comes next.`}>
+        <button className="level" onClick={() => openSheet("level")} aria-label={`Level ${state.level}. See what comes next.`}>
           <b>{state.level}</b>
         </button>
-        <EnergyChip state={state} onOpen={() => open("energy")} />
+        <EnergyChip state={state} onOpen={() => openSheet("energy")} />
         <div className="coins" aria-label={`${state.coins} coins`}>
           <Art id="coin" />
           <b>{state.coins}</b>
         </div>
-        <button className={"round" + (shopNews ? " dot" : "")} onClick={() => open("shop")} aria-label="Kitchen upgrades"><Art id="shop" /></button>
-        <button className={"round" + (puzzle || newBoard ? " dot" : "")} onClick={() => { open("book"); if (puzzle) showTab("regulars"); else if (newBoard) showTab("puzzles"); }} aria-label="Recipe book"><Art id="book" /></button>
-        <button className="round" onClick={() => open("settings")} aria-label="Settings"><Art id="gear" /></button>
+        <button className={"round" + (shopNews ? " dot" : "")} onClick={() => openSheet("shop")} aria-label="Kitchen upgrades"><Art id="shop" /></button>
+        <button className={"round" + (untried || newBoard ? " dot" : "")} onClick={() => { openSheet("book"); if (untried) showTab("regulars"); else if (newBoard) showTab("puzzles"); }} aria-label="Recipe book"><Art id="book" /></button>
+        <button className="round" onClick={() => openSheet("settings")} aria-label="Settings"><Art id="gear" /></button>
       </header>
 
       <Orders
@@ -511,22 +480,27 @@ export default function App() {
         onOpenDoors={() => act(E.openDoors(live.current))}
         orders={state.orders}
         have={have}
-        onServe={uid => act(E.serve(live.current, uid))}
+        onServe={uid => {
+          servedAt.current = performance.now();
+          act(E.serve(live.current, uid));
+        }}
         onOpen={uid => {
+          // The second half of a double tap, on whoever has just moved up.
+          if (performance.now() - servedAt.current < 400) return;
           audio.playTick();
           setSheet({ name: "order", uid });
         }}
       />
       </div>
 
-      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} ready={waiting} cookMs={COOK_MS} onTap={tap} canRepeat={() => E.energyNow(live.current) > 0} onDrop={drop} />
+      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} ready={taps.filter(t => !t.pick.add.length).map(t => t.at)} fillable={taps.filter(t => t.pick.add.length && (t.pick.asked || t.uid === selected)).map(t => t.at)} cookMs={COOK_MS} onTap={tap} canRepeat={() => E.energyNow(live.current) > 0} onDrop={drop} />
 
       <Tray
         state={state}
         at={at}
         have={have}
         unsaved={unsaved}
-        onStorage={() => open("storage")}
+        onStorage={() => openSheet("storage")}
         onBin={() => {
           if (state.binned) act(E.undoBin(live.current));
           else say("Drag food here to throw it away.");
@@ -534,6 +508,7 @@ export default function App() {
         onInfo={openItem}
         onSplit={() => act(E.split(live.current, at))}
         onEmpty={() => act(E.emptyDevice(live.current, at))}
+        onFill={out => act(E.fill(live.current, at, out))}
         onFocus={(gen, chain) => {
           audio.playTick();
           act({ state: E.setFocus(live.current, gen, chain), events: [] });
@@ -541,7 +516,7 @@ export default function App() {
       />
 
       {toast && (
-        <div className="toast" key={toast.key} role="status">
+        <div className="toast" key={toast.key} role="status" style={{ animationDuration: `${readingTime(toast.text)}ms` }}>
           {toast.icon && <Art id={toast.icon} />}
           <span>{toast.text}</span>
         </div>
@@ -560,7 +535,7 @@ export default function App() {
             act({ state: r.state, events: [] });
             return r;
           }}
-          onNext={nextPuzzle && nextPuzzle.level !== sheet.level ? () => openPuzzle(nextPuzzle.level) : undefined}
+          onNext={unsolved && unsolved.level !== sheet.level ? () => openPuzzle(unsolved.level) : undefined}
           onClose={() => setSheet(null)}
         />
       )}
@@ -638,37 +613,37 @@ export default function App() {
             write("corner-bistro-music", String(v));
           }}
           onRestart={() => {
-            // Kept, so a change of heart costs nothing. Starting over twice must not lose the bigger game.
-            if ((parseSave(read(EARLIER))?.level ?? 0) <= live.current.level && keep(EARLIER, live.current) === null) return say("There's no room to keep this bistro, so nothing was changed.");
+            // Kept, so a change of heart costs nothing.
+            if (!leaveBehind(live.current)) return say("There's no room to keep this bistro, so nothing was changed.");
             const fresh = E.newGame();
             adopt(fresh);
             save(fresh);
           }}
           unsaved={unsaved}
-          earlier={parseSave(read(EARLIER))?.level ?? 0}
+          earlier={earlier()?.level ?? 0}
           onEarlier={() => {
-            const old = parseSave(read(EARLIER));
+            const old = earlier();
             if (!old) return;
-            if (keep(EARLIER, live.current) === null) return say("There's no room to keep this bistro, so nothing was changed.");
+            if (!swapWithEarlier(live.current)) return say("There's no room to keep this bistro, so nothing was changed.");
             adopt(old);
             save(old);
           }}
           onClose={close}
         />
       )}
-      {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} more={!!(level || lesson || news)} onClose={() => setVerdict(null)} />}
-      {lesson && !level && !verdict && (
+      {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} more={!!(levelCard || lesson || news)} onClose={() => setVerdict(null)} />}
+      {card === "lesson" && lesson && (
         <LessonCard
           key={lesson}
           about={lesson}
           onClose={() => {
-            if (lesson === "stand") act({ state: { ...live.current, standShown: true }, events: [] });
-            if (lesson === "energy") act({ state: { ...live.current, energyShown: true }, events: [] });
+            if (lesson === "stand") note({ standShown: true });
+            if (lesson === "energy") note({ energyShown: true });
             setLesson(lesson === "changed" ? "prep" : nextLesson(live.current));
           }}
         />
       )}
-      {news && !level && !verdict && !lesson && (
+      {card === "news" && news && (
         <RegularCard
           event={news}
           state={state}
@@ -684,7 +659,21 @@ export default function App() {
           }}
         />
       )}
-      {level && !verdict && <LevelUp event={level} guests={state.guests} onStart={() => { setLevel(null); setAfter("doors"); }} onPuzzle={level.coins && PUZZLES.some(p => p.level === level.level) ? () => { setAfter(level.level); setLevel(null); } : undefined} onClose={() => setLevel(null)} />}
+      {card === "level" && levelCard && (
+        <LevelUp
+          event={levelCard}
+          guests={state.guests}
+          onStart={() => {
+            setLevelCard(null);
+            setAfter("doors");
+          }}
+          onPuzzle={levelCard.coins && PUZZLES.some(p => p.level === levelCard.level) ? () => {
+            setAfter(levelCard.level);
+            setLevelCard(null);
+          } : undefined}
+          onClose={() => setLevelCard(null)}
+        />
+      )}
     </div>
     </OnShelf.Provider>
   );

@@ -1,5 +1,5 @@
 // Every picture in the game: the drawings. Pens and shared parts are in kit.ts.
-import { INK, p, q, l, e, c, ne, r, nr, at, dots, plate, steam, bowl, cup, glass, ice, bean, leaf, mint, tomatoSlice, strawberry, cherries, banana, bananaSlice, egg1, friedEgg, bacon, crispBacon, sausage, cookedSausage, patty, loaf, slice, cheeseLayer, lettuceLayer, tomatoLayer, bunTop, bunBase, fry, friesPile, pancakeStack, cakeBody, fishShape, salmonSlice, grillMarks, lobster, dough, croissantBody, chocBar, cheeseWedge, butter, tomato, onion, ringPath, onionRing, cornCob, kernel, puff, popTub, scoop, coupe, swirl, potatoShape, pepperShape, lemonShape, lemonSlice, pie, basket, pastaTop, tin, casserole, strands, shrimp, slicedLoaf, muffin2, stuffed, tortilla, taco, roll, breadTri, foldedCrepe, frame } from "./kit.ts";
+import { INK, p, q, l, e, c, ne, r, nr, at, dots, plate, steam, bowl, cup, glass, ice, bean, leaf, mint, tomatoSlice, strawberry, cherries, banana, bananaSlice, egg1, friedEgg, bacon, crispBacon, sausage, cookedSausage, patty, loaf, slice, cheeseLayer, lettuceLayer, tomatoLayer, bunTop, bunBase, fry, friesPile, pancakeStack, cakeBody, fishShape, salmonSlice, grillMarks, lobster, dough, croissantBody, chocBar, cheeseWedge, butter, tomato, onion, ringPath, onionRing, cornCob, kernel, popTub, scoop, coupe, swirl, potatoShape, pepperShape, lemonShape, lemonSlice, pie, basket, pastaTop, tin, casserole, strands, shrimp, slicedLoaf, muffin2, stuffed, tortilla, taco, roll, breadTri, foldedCrepe, frame } from "./kit.ts";
 import type { S } from "./kit.ts";
 import foodsA from "./foods-a.ts";
 import foodsB from "./foods-b.ts";
@@ -63,7 +63,9 @@ const ART: Record<string, S> = {
 
   // -- vegetables --
   salad1: p("M32 58C20 54 8 44 10 28 11 18 18 20 20 12c3-6 10-3 12-6 2 3 9 0 12 6 2 8 9 6 10 16 2 16-10 26-22 30z", "#8cc65c") + l("M32 56V20M32 44L20 32M32 44l12-12M32 32l-7-8M32 32l7-8", "#d9efb8", 2.600),
-  salad2: p("M8 36C4 24 14 12 24 12c6-6 14-4 18 1 12 0 18 12 14 22 2 12-10 22-24 22S6 48 8 36z", "#6fae4b") + p("M16 38c-3-10 6-18 14-17 8-3 16 4 17 12 2 10-6 18-16 18s-14-5-15-13z", "#93cc63") + l("M30 50c-2-8-2-14 2-22M30 42l-7-7M31 38l8-6", "#dcf0bd", 2.600) + l("M12 30c1-6 4-10 9-13", "#4c8a35", 2),
+  salad2: p("M31.5 52.5Q24 58.5 14.5 59Q10.5 62.5 8.5 57Q2.5 58.5 4.5 52Q-1 50 3 45.5Q-1.5 40.5 5 38.5Q4 32.5 9.5 34Q11.5 27 16 32Q20 28 22 33Q29.5 38.5 32.5 47.5z", "#4f9a3c") + p("M31.5 47.5Q34.5 38.5 42 33Q44 28 48 32Q52.5 27 54.5 34Q60 32.5 59 38.5Q65.5 40.5 61 45.5Q65 50 59.5 52Q61.5 58.5 55.5 57Q53.5 62.5 49.5 59Q40 58.5 32.5 52.5z", "#4f9a3c") + p("M29 53.5Q16 52.5 6 43.5Q0 42.5 1.5 36.5Q-5 33.5 0.5 28.5Q-3.5 23.5 2.5 21Q0.5 14 7.5 15.5Q9 10 14.5 13Q19 8 22 14.5Q28 12.5 28.5 19Q36 19.5 33.5 25.5Q37.5 38.5 33 50.5z", "#5fa943") + p("M31 50.5Q26.5 38.5 30.5 25.5Q29 20 35.5 19Q35.5 11.5 42 14.5Q45 9 49.5 13Q55 8.5 56.5 15.5Q62.5 15 61.5 21Q68.5 23 63.5 28.5Q68 33 62.5 36.5Q65 43 58 43.5Q48 52.5 35 53.5z", "#5fa943") + p("M29.5 52Q17 43 12.5 28Q8 24 13 19.5Q8.5 13.5 15.5 11.5Q14.5 5 21 5.5Q22 -2 28 2Q32 -3 36 2Q42 -2 43 5.5Q49.5 5 48.5 11.5Q55.5 13.5 51 19.5Q56 24 51.5 28Q47 43 34.5 52z", "#7cbd50")
+    + p("M28 55.5Q17 55 8.5 48Q3 47 4.5 41.5Q-1 38 4 34Q2 28.5 7.5 27Q7.5 20.5 13.5 23Q17 18.5 21 22.5Q27 19 28 26Q33.5 26.5 32.5 32Q35.5 42.5 32 52.5z", "#93cc63") + p("M32 52.5Q28.5 42.5 31.5 32Q30.5 26.5 36 26Q37 19 43 22.5Q47 18.5 50.5 23Q56.5 20.5 56.5 27Q62 28.5 60 34Q65 38 59.5 41.5Q61 47 55.5 48Q47 55 36 55.5z", "#93cc63") + p("M29.5 55Q21.5 49 18.5 39Q15 35.5 19 31.5Q16.5 26.5 22.5 25.5Q23.5 20.5 28.5 22Q32 17.5 35.5 22Q40.5 20.5 41.5 25.5Q47.5 26.5 45 31.5Q49 35.5 45.5 39Q42.5 49 34.5 55z", "#c3e58a")
+    + l("M32 45v-14M28 45q-1-6-4-9M36 45q1-6 4-9", "#8fc45e", 1.800) + p("M24 48c3 3 13 3 16 0l-1 9c-1 4-13 4-14 0z", "#fff6d2") + e(32, 57.500, 7, 3.200, "#fffbe6") + ne(32, 57.500, 3.500, 1.400, "#e6d3a0"),
   salad3: at(p("M22 6c6-4 14-4 20 0 6 12 6 40 0 52-6 4-14 4-20 0-6-12-6-40 0-52z", "#4f9440") + l("M27 10c-3 12-3 32 0 44M36 10c3 12 3 32 0 44", "#86c264", 2.600), -6, -4, 0.92, 45) + c(48, 48, 11, "#4f9440") + ne(48, 48, 8.400, 8.400, "#dff0b8") + dots([[45, 45], [51, 45], [48, 51], [44, 50], [52, 50]], 1.2, "#a9c878"),
   salad4: tomato,
   salad5: pepperShape,
@@ -144,7 +146,7 @@ const ART: Record<string, S> = {
   grilledlobster: at(plate(), 0, 6) + at(lobster("#e2513c", "#a52c20"), 6, 0, 0.820, 0) + lemonSlice(52, 50, 0.800),
   skewers: plate() + [[0, 20], [0, 34]].map(([, y], i) => `<g transform="rotate(-14 32 ${y})">` + l(`M3 ${y}h58`, "#8a5a2b", 2.600) + r(10, y - 6, 10, 12, 2.500, i ? "#d2453f" : "#f6c62e") + c(27, y, 6.500, "#f1e4f0") + r(35, y - 6, 10, 12, 2.500, i ? "#f6c62e" : "#5ea145") + c(50, y, 5, "#e4553d") + "</g>").join(""),
   burger: bunBase(49) + patty("#7d4228", 42) + tomatoLayer(36) + lettuceLayer(32) + bunTop(30),
-  cheeseburger: bunBase(51) + patty("#7d4228", 45) + cheeseLayer(39) + tomatoLayer(35) + lettuceLayer(31) + bunTop(29),
+  cheeseburger: bunBase(52) + patty("#7d4228", 44) + lettuceLayer(29) + p("M3 34c14-3 44-3 58 0 1 5-1 10-4 14-2 3-5 3-6 0l-3-8c-5 0-8 5-12 11-2 3-5 3-7 0-3-6-7-11-13-11l-3 6c-2 3-5 2-6-1-3-4-5-7-4-11z", "#fdbf2d") + l("M8 36.500c12-2 34-2 47-.5", "#fff0a8", 2.200) + bunTop(28),
   hotdog: p("M4 38C4 26 12 22 20 24h24c8-2 16 2 16 14 0 12-10 14-28 14S4 50 4 38z", "#d98f42") + p("M2 32c0-9 9-10 14-8h32c5-2 14-1 14 8s-9 10-14 8H16c-5 2-14 1-14-8z", "#a3502d") + p("M6 42c10 6 42 6 52 0-1 10-10 11-26 11S7 52 6 42z", "#e8a655") + l("M8 32q4-7 8 0t8 0 8 0 8 0 8 0 8 0", "#fbc63f", 3.400),
   garlicprawns: at(p("M6 30h52c0 16-8 22-26 22S6 46 6 30z", "#3f4a4f") + l("M56 32h8", INK, 5), -2, 4) + e(30, 34, 26, 9, "#f3c04f") + at(ART_PRAWN("#f0744f"), 4, 10, 0.460, -20) + at(ART_PRAWN("#f0744f"), 26, 12, 0.460, 30) + at(ART_PRAWN("#f0744f"), 14, 18, 0.440, 80) + mint(35, 36) + mint(18, 32),
   sushi: r(4, 44, 56, 8, 2, "#c98d4e") + l("M12 52v5M52 52v5", INK, 3.400) + [[18, 34], [46, 34]].map(([x, y]) => p(`M${x - 12} ${y}v8c0 6 24 6 24 0v-8z`, "#2d3f38") + e(x, y, 12, 6, "#fff") + ne(x - 2, y, 4, 2.200, "#f58a63") + ne(x + 4, y + 0.500, 2.400, 1.800, "#86c264")).join("") + p("M18 20c0-6 28-6 28 0v5c0 5-28 5-28 0z", "#fff") + p("M15 19c2-10 32-12 35-1-4 6-30 7-35 1z", "#f58a63") + l("M24 14l2 7M32 12l2 8M40 13l2 7", "#fdd3bd", 2.200),
@@ -153,7 +155,9 @@ const ART: Record<string, S> = {
   batteredfish: plate() + p("M6 38c2-14 18-20 32-15l12-8c3 6 4 12 2 18 4 6 3 12 0 14-5-2-7-5-9-7C30 50 8 50 6 38z", "#dd9a3e") + l("M16 34c3-3 5 2 8-1M28 29c3-3 5 2 8-1M22 41c3-3 5 2 8-1M38 37c2-2 4 1 6 0", "#a8651f", 2.200) + ne(22, 28, 6, 2, "#fff", 0.400),
   fishchips: at(friesPile(20, 14), 18, 4, 0.800, 10) + p("M4 36l56-4-10 24H16z", "#f4ead9") + q("M10 40l46-4-1 3-44 4zM13 47l39-3-1 3-37 3z", "#b9b0a2", 0.700) + l("M4 36l56-4-10 24H16z") + at(p("M6 38c2-14 18-20 32-15l12-8c3 6 4 12 2 18 4 6 3 12 0 14-5-2-7-5-9-7C30 50 8 50 6 38z", "#dd9a3e") + l("M16 34c3-3 5 2 8-1M28 29c3-3 5 2 8-1M22 41c3-3 5 2 8-1", "#a8651f", 2.400), 2, 6, 0.720) + lemonSlice(46, 38, 0.700),
   steakfrites: e(32, 42, 30, 16, "#dfe9ec") + ne(32, 41, 24, 11.500, "#fff") + at(friesPile(20, 14), 24, 6, 0.760, 16) + at(p("M8 30C8 16 26 10 40 14c14 4 20 16 14 26-6 9-14 6-22 10C20 56 8 46 8 30z", "#8a4a2c") + l("M16 24l22 22M27 18l20 20M14 36l12 12M40 18l12 12", "#542715", 3.600), 2, 16, 0.620),
-  doughnut: p(ringPath(32, 35, 27, 21, 8.5, 5.5, -2), "#e09a45", 'fill-rule="evenodd"') + q("M10 28c4-8 12-12 22-12-9 4-14 7-17 14z", "#fff", 0.400) + dots([[18, 40], [26, 47], [40, 46], [48, 38], [44, 26], [22, 25], [34, 22]], 1.700, "#fff"),
+  doughnut: p(ringPath(32, 36, 27, 21, 8.5, 5.5, -5), "#e3a04e", 'fill-rule="evenodd"') + l("M6.500 40c5 10 15 14 25.500 14s20.500-4 25.500-14", "#fbe3ae", 3)
+    + p("M6 33c1-13 13-19 26-19s25 6 26 19c0 5-4 3-6 7s-6 1-9 4-7 0-10 3-6-4-10-3-5-4-8-3-9-2-9-8zM23.500 31a8.500 5.500 0 1 0 17 0a8.500 5.500 0 1 0-17 0z", "#fffaea", 'fill-rule="evenodd"')
+    + dots([[14, 29], [20, 22], [29, 18], [39, 19], [47, 24], [51, 32], [44, 37], [34, 41], [25, 39], [15, 36]], 1.200, "#e6c9a0"),
   chocdoughnut: p(ringPath(32, 37, 27, 20, 8.5, 5.5, -5), "#e09a45", 'fill-rule="evenodd"') + p("M7 32c2-13 13-17 25-17s23 4 25 17c0 5-4 3-6 7s-6 1-9 4-7 0-10 2-6-4-10-3-5-3-8-3-7-2-7-7zM23.5 32a8.500 5.500 0 1 0 17 0a8.500 5.500 0 1 0-17 0z", "#5f2e1c", 'fill-rule="evenodd"') + l("M17 28l3 3M24 21l4 1M40 22l3-2M48 30l-3 3M22 38l4-1M39 40l4-2", "#fbc63f", 2.400) + l("M15 34l2-3M44 26l4 1M31 42h3", "#f7b7c0", 2.400),
 
   // -- fruit, corn, cold things --
@@ -176,7 +180,9 @@ const ART: Record<string, S> = {
   bananasplit: at(banana, 2, 8, 0.900, -4) + scoop(20, 34, 9.500, "#fff3cd") + scoop(34, 31, 9.500, "#8a5233") + scoop(47, 34, 9, "#f48a9b") + p("M3 38h58c-4 12-14 15-29 15S7 50 3 38z", "#cfe7ea") + q("M9 42c3 4 8 7 14 8-7 0-13-3-16-8z", "#fff", 0.800) + swirl(33, 17, 0.600) + c(34, 6, 3.400, "#c9283b"),
   // -- the regulars' secret dishes, each with its hidden first step --
   "bakedcod-prep": plate() + [[14, 38, -8], [22, 30, 14], [34, 40, 6], [38, 30, -12]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})">` + p(`M${x - 4} ${y - 3}l22 1c3 1 3 5 0 5l-22 1c-3-1-3-6 0-7z`, "#f0852d") + l(`M${x} ${y - 1}h12`, "#ffd9a0", 1.800) + "</g>").join("") + mint(34, 26),
-  bakedcod: plate() + ne(32, 43, 19, 6, "#fbdf8a") + p("M11 33C13 20 32 15 47 20c9 3 9 11 4 16-8 6-31 7-37 3-2-1-3-3-3-6z", "#fff6e4") + q("M15 28c4-8 18-12 31-7 6 2 7 6 5 9-9-5-24-6-36-2z", "#eab04f", 0.900) + l("M23 24c2 4 2 9 0 14M32 22c2 5 2 11 0 16M41 23c2 4 2 9 0 13", "#d9b98c", 1.600) + [[13, 45], [22, 49], [43, 48], [52, 43]].map(([x, y]) => e(x, y, 5, 3.600, "#f0852d") + ne(x, y - 0.500, 2.200, 1.400, "#f9b25e")).join("") + mint(34, 22),
+  bakedcod: plate() + p("M45 28c6-5 8-13 14-20 4 5 4 11 1 16 3 3 4 8 2 14-6-3-11-3-17-3z", "#8fa6b2") + l("M51 28l7-12M52 31l7 2", "#5f7785", 1.800)
+    + p("M2 38c0-3 2-6 5-9 7-6 16-9 25-8 7 0 12 3 18 6 1 3 0 5-3 7-8 6-17 12-29 12-10 0-16-2-16-8z", "#fffaec") + l("M5.500 34c5-7 15-10.500 26-9.500 6 .5 10 2.500 15 5", "#e2a552", 3.200) + l("M11 33l7 5-5 6M21 31l7 5-6 8M31 30.500l7 4.500-6 6", "#d9bf98", 2)
+    + lemonSlice(50, 44, 0.780) + [[14, 51, -6], [39, 51, 10], [27, 54.500, -3]].map(([x, y, a]) => `<g transform="translate(${x} ${y}) rotate(${a})">` + p("M-11-3h22c2 0 2 6 0 6h-22c-2 0-2-6 0-6z", "#f0852d") + l("M-9-.8h17", "#ffc27a", 1.500) + "</g>").join(""),
   "tealoaf-prep": cup("#c9782a", nr(24, 21, 7, 6, 1.500, "#fff", 0.950) + nr(32, 22, 7, 5, 1.500, "#fff", 0.850), "#f3c9c4"),
   tealoaf: slicedLoaf("#d98f34", "#f8d583", l("M12 28c6-4 14-4 20-3", "#ffe9ad", 3, 0.800) + dots([[42, 30], [50, 34], [44, 40], [51, 43], [47, 26]], 1.700, "#7a4a22")) + leaf(-2, 38, 0.300, -50),
   "wakeup-prep": bowl("#4a2618", l("M20 32c5-4 9 3 14 0s8 1 11 0", "#8a5638", 2.600) + at(bean, 25, 14, 0.300, 20), "#fff"),
@@ -197,8 +203,13 @@ const ART: Record<string, S> = {
   cheesecake: plate() + p("M8 34L46 20l10 12v12L8 47z", "#fff3d6") + p("M8 43l48-3v5L8 49z", "#c08243") + p("M8 34L46 20c6 2 10 6 10 12z", "#d93b45") + p("M20 33v6c0 3 4 3 4 0v-3c0-2 4-2 4 0v7c0 3 5 3 5 0v-8z", "#d93b45") + at(strawberry, 29, 1, 0.420, 8),
   "tacos-prep": plate() + tortilla(42) + tortilla(37) + tortilla(32),
   tacos: plate() + taco(18, 6) + taco(4, 16),
-  "teasalmon-prep": bowl("#8a5a34", leaf(14, 14, 0.300, -40) + leaf(31, 13, 0.300, 40) + leaf(22, 17, 0.260, 90, "#4f8a3a") + dots([[21, 33], [33, 35], [43, 32]], 1.900, "#fff"), "#5b4a44"),
-  teasalmon: plate() + leaf(1, 14, 0.340, -60) + leaf(38, 6, 0.340, 50, "#83bf55") + at(salmonSlice("#c65a30", "#f0a67c"), 6, 6, 0.780) + q("M17 23c8-7 20-7 29-2-9-1-19 0-29 2z", "#7a2f14", 0.600) + l("M47 14c-3-3 0-5-2-9M53 16c-3-3 0-5-2-9", "#b79f90", 2, 0.800),
+  "teasalmon-prep": p("M1 34c1 13 12 21 31 21s30-8 31-21z", "#3f7a80") + e(32, 34, 31, 17, "#f4ead9") + ne(32, 35, 26, 13, "#6fa6aa")
+    + [[22, 3], [36, 6], [27, 14]].map(([x, y]) => at(p("M12 24l20-8 20 8-20 9z", "#fff") + p("M12 24l20 9v23l-20-9z", "#eef3f4") + p("M52 24l-20 9v23l20-9z", "#d7e2e5"), x, y, 0.360)).join("")
+    + [[3, 24, 20], [10, 18, -50], [13, 25, 75], [8, 30, -70], [17, 32, 30]].map(([x, y, a], i) => leaf(x, y, 0.260, a, i % 2 ? "#5c9a40" : "#467f34")).join("")
+    + [[40, 33, 20], [47, 31, -40], [54, 34, 60], [44, 36, -15], [50, 37, 25], [38, 38, -50], [45, 41, 10], [52, 42, -35], [38, 44, 25], [44, 46, -20]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})">` + l(`M${x - 2.5} ${y}h5`, "#8a6a4a", 4.200) + l(`M${x - 2.5} ${y}h5`, "#fffdf2", 2.800) + "</g>").join(""),
+  teasalmon: plate() + p("M3 38v5c0 3 2 5 5 5l30 1c3 0 5-1 7-3l15-16v-6z", "#8a3f1e") + p("M3 38c0-3 1-4 3-6 4-5 7-8 12-12 3-2 5-3 9-3 10-1 19-1 28 0 6 1 8 4 4 8-5 6-9 11-14 15-3 2-5 3-9 3-10 1-19 1-27 0-4 0-6-2-6-5z", "#fb9c80")
+    + l("M6 36c5-6 8-10 13-14 2-2 5-2.500 8-2.500 10-1 19-1 29 .5", "#b0561f", 3.400) + l("M21 25l5 6-10 7M31 25l5 6-10 8M41 25l5 6-10 8M50 25l3 3-7 8", "#ffd9c8", 2.200)
+    + leaf(38, 32, 0.300, 65) + leaf(46, 34, 0.260, 100, "#83bf55") + l("M24 11c-3-3 0-5-2-9M32 10c-3-3 0-5-2-9M40 11c-3-3 0-5-2-9", "#b79f90", 2.200, 0.750),
   "breadpudding-prep": plate() + breadTri(20, 36, -8) + breadTri(33, 31, 6) + breadTri(45, 37, 14) + nr(28, 31, 8, 5, 1.500, "#fbd84e"),
   breadpudding: casserole("#f3c65e", breadTri(17, 25, -14) + breadTri(28, 22, -4) + breadTri(39, 23, 6) + breadTri(49, 27, 16) + dots([[18, 34], [27, 33], [36, 35], [45, 33]], 1.900, "#6b3a22") + dots([[22, 18], [32, 16], [42, 19], [26, 26], [46, 24]], 1, "#fff"), "#f4ead9"),
   "shakshuka-prep": bowl("#d8432c", l("M19 31c4-3 8-2 10 1M35 29c4-1 7 1 9 4", "#f6c62e", 3.200) + l("M26 35c4-2 8-2 11 0", "#5ea145", 3) + dots([[32, 29], [22, 35]], 1.800, "#f58a66"), "#4a4a52"),
@@ -219,7 +230,8 @@ const ART: Record<string, S> = {
   surfturf: at(plate(), 0, 6) + at(p("M8 30C8 16 26 10 40 14c14 4 20 16 14 26-6 9-14 6-22 10C20 56 8 46 8 30z", "#8a4a2c") + l("M16 24l22 22M27 18l20 20M14 36l12 12", "#542715", 3.200), -1, 17, 0.600) + at(lobster("#e2513c", "#a52c20"), 25, 0, 0.620, 14) + lemonSlice(50, 51, 0.700),
   fishpie: casserole("#f7e3b0", p("M5 31c0-12 54-12 54 0-2 8-52 8-54 0z", "#dd9a45") + p("M17 28c4-5 14-6 19-1l7-4c1 4 1 7 0 10l-7-3c-5 5-15 4-19-2z", "#f0bd6b") + dots([[22, 27]], 1.200, "#7a431b") + l("M10 31c2-4 5-5 7-6M54 31c-2-4-5-5-7-6", "#a8651f", 1.800), "#5377b5"),
   toffeedoughnut: at(plate(), 0, 6) + p(ringPath(32, 33, 25, 19, 7, 4.500, -1), "#d98f42", 'fill-rule="evenodd"') + p(ringPath(32, 30, 22.500, 15.500, 7.500, 4.800, 0), "#c9741f", 'fill-rule="evenodd"') + p("M12 34c1 5 3 9 5 9s2-5 4-5 2 8 5 8 2-7 4-7z", "#c9741f") + l("M18 23c5-5 13-7 20-6", "#ffd9a0", 2.400, 0.800) + dots([[17, 30], [25, 39], [40, 39], [47, 29], [42, 21]], 1.300, "#fff6e2"),
-  baconburger: at(bunBase(49) + p("M8 44h48v5H8z", "#7a3d24") + cheeseLayer(41) + p("M5 38q6-6 12 0t12 0 12 0 12 0 6-1v4q-6 5-12 0t-12 0-12 0-12 0-6 1z", "#b5402f") + l("M7 38q5-4 10 0t12 0 12 0 12 0", "#f0b48f", 1.600) + p("M8 32h48v5H8z", "#7a3d24") + lettuceLayer(30) + bunTop(28), 0, 3),
+  baconburger: at(bunBase(49), 4, 12, 0.880) + at(patty("#7a3d24", 42), 3, 10, 0.900) + p("M7 34h50v9l-6 6-8-6-11 11-11-11-8 6-6-6z", "#fdbf2d")
+    + [[37.500, 3], [30, -3]].map(([y, a]) => `<g transform="translate(0 ${y}) rotate(${a} 32 0)">` + p("M0 0q6.4 -6 12.8 0q6.4 6 12.8 0q6.4 -6 12.8 0q6.4 6 12.8 0q6.4 -6 12.8 0v9q-6.4 -6 -12.8 0q-6.4 6 -12.8 0q-6.4 -6 -12.8 0q-6.4 6 -12.8 0q-6.4 -6 -12.8 0z", "#b5382a") + l("M1 3.500q6.4 -6 12.8 0q6.4 6 12.8 0q6.4 -6 12.8 0q6.4 6 12.8 0q6.4 -6 12.8 0", "#f6bd9c", 2.600) + "</g>").join("") + at(lettuceLayer(30), 4, -2, 0.880) + at(bunTop(28), 4, -3, 0.880),
   lemontart: plate() + p("M5 35h54l-7 13H12z", "#d98f42") + e(32, 34, 28, 11, "#e2a04c") + ne(32, 34, 23, 8, "#ffe04f") + lemonSlice(32, 33, 0.750) + swirl(15, 31, 0.350) + swirl(49, 31, 0.350) + swirl(32, 24, 0.350),
   tropical: glass("#ffb52e", q("M20.500 40h23l-1.700 16H21.600z", "#f0673a", 0.850) + ice(24, 24, 10) + ice(34, 28, -14) + at(p("M8 40C10 16 54 16 56 40z", "#fbd84e") + l("M18 38l4-12M30 38V22M42 38l-4-13", "#c98d12", 2.400), 34, 1, 0.360, 30), "#5ea145") + c(17, 14, 4.500, "#c9283b"),
   chocpopcorn: popTub("#8a5233", l("M16 20c5-4 8 2 12-2s9 3 14-1 5 1 7 3", "#4a2618", 3.200)),
@@ -262,7 +274,6 @@ Object.assign(ART, {
   storage: r(6, 6, 52, 52, 4, "#a86f35") + nr(10, 10, 44, 20, 2, "#f4ead9") + nr(10, 34, 44, 20, 2, "#f4ead9") + p("M15 17h12v13H15z", "#7fb2b5") + p("M33 14h14v16H33z", "#fbcf5a") + p("M16 40h16v14H16z", "#d2504a") + p("M38 44h11v10H38z", "#6fae4b"),
   table: l("M32 34v22M20 58h24", INK, 5) + e(32, 30, 28, 10, "#fff") + p("M4 30c4 14 8 6 12 10s10 1 16 1 12 3 16-1 8 4 12-10c-4 13-52 13-56 0z", "#d2504a") + at(cup("#4a2412"), 20, 8, 0.380),
   bin: p("M14 20h36l-4 38H18z", "#8fa3aa") + l("M24 28l2 22M32 28v22M40 28l-2 22", "#5d6b71", 3) + r(9, 12, 46, 8, 3, "#cfd9dc") + r(25, 6, 14, 7, 3, "#cfd9dc"),
-  undo: p("M26 10L8 26l18 16V32c14-2 22 4 26 18 6-20-4-32-26-32z", "#fbcf5a"),
   coin: c(32, 32, 26, "#fbc63f") + ne(32, 32, 19, 19, "#fddb74") + p("M22 40c0-14 20-14 20 0zM20 40h24M32 26v-3", "#e09a22"),
   energy: p("M37 3L11 36h16l-6 25 32-37H36z", "#ffdf45") + q("M34 11L19 32h6z", "#fff", 0.5),
   book: p("M8 12c10-4 18-2 24 4 6-6 14-8 24-4v40c-10-4-18-2-24 4-6-6-14-8-24-4z", "#fffaf0") + l("M32 16v40", INK, 2.200) + l("M14 22c5-1 9 0 13 2M14 31c5-1 9 0 13 2M50 22c-5-1-9 0-13 2M50 31c-5-1-9 0-13 2M50 40c-5-1-9 0-13 2", "#c9b28a", 2.600) + c(20, 43, 4, "#e4553d"),
@@ -280,7 +291,6 @@ export function svg(id: string): string {
   }
   return s;
 }
-export const hasArt = (id: string): boolean => id in ART;
 
 /** For tools/render-art.mjs, which paints everything here into public/art. */
 export const ART_IDS = Object.keys(ART);

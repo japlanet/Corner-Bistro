@@ -1,14 +1,33 @@
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
-import type { Fx } from "../App";
 import { ITEMS } from "../game/content";
 import { COLS, ROWS } from "../game/engine";
 import type { DropKind, Piece } from "../game/engine";
 import { Art } from "./Art";
 
+/** A burst over a square: what came together, was made, or thawed. */
+interface Fx {
+  key: number;
+  at: number;
+  kind: "spark" | "combine" | "thaw";
+}
+/** The bursts on show, and a way to add one. */
+export function useSparks(): [Fx[], (at: number, kind: Fx["kind"]) => void] {
+  const [fx, setFx] = useState<Fx[]>([]);
+  const serial = useRef(1);
+  const sparkle = useCallback((at: number, kind: Fx["kind"]) => {
+    const key = serial.current++;
+    setFx(list => [...list, { key, at, kind }]);
+    window.setTimeout(() => setFx(list => list.filter(f => f.key !== key)), 650);
+  }, []);
+  return [fx, sparkle];
+}
+
 export interface BoardHandle {
   /** Animate a piece from another square to where it now sits. */
   fly: (uid: number, from: number) => void;
+  /** Show food going from its squares, or from storage (-1), into the piece on another. */
+  gather: (foods: { id: string; from: number }[], to: number) => void;
 }
 
 interface Props {
@@ -27,6 +46,8 @@ interface Props {
   hint: number[] | null;
   /** Squares where a tap makes a dish of what is in there. */
   ready?: number[];
+  /** Squares where a tap adds what is missing. */
+  fillable?: number[];
   cookMs: number;
   onTap: (at: number) => void;
   /** May a stall that is held down give another? */
@@ -49,8 +70,9 @@ interface Drag {
 const DRAG_PX = 7;
 const HOLD_MS = 380;
 const REPEAT_MS = 220;
+const GATHER_MS = 280;
 
-export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, ready, cookMs, onTap, canRepeat, onDrop }, ref) {
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, ready, fillable, cookMs, onTap, canRepeat, onDrop }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pieces = useRef(new Map<number, HTMLDivElement>());
@@ -75,7 +97,17 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
 
   const spot = (at: number, size = cell) => `translate3d(${(at % cols) * size}px, ${Math.floor(at / cols) * size}px, 0)`;
 
-  useImperativeHandle(ref, () => ({ fly: (uid, from) => void flights.current.push({ uid, from }) }), []);
+  /** Food on its way into a device: gone from the board already, and only for show. */
+  const [going, setGoing] = useState<{ key: number; id: string; from: number; to: number }[]>([]);
+  const serial = useRef(1);
+  useImperativeHandle(ref, () => ({
+    fly: (uid, from) => void flights.current.push({ uid, from }),
+    gather: (foods, to) => {
+      const batch = foods.map(f => ({ ...f, to, key: serial.current++ }));
+      setGoing(list => [...list, ...batch]);
+      window.setTimeout(() => setGoing(list => list.filter(g => !batch.includes(g))), GATHER_MS);
+    },
+  }), []);
   useLayoutEffect(() => {
     for (const { uid, from } of flights.current.splice(0)) {
       const el = pieces.current.get(uid);
@@ -212,6 +244,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
                   <span className="hold">{p.hold.map(h => <Art key={h} id={h} />)}</span>
                 )}
                 {ready?.includes(at) && <i className="play" />}
+                {fillable?.includes(at) && <i className="plus" />}
                 {p.cook && (
                   <>
                     <span className="puffs"><i /><i /><i /></span>
@@ -222,6 +255,10 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
             );
           })}
         </Fragment>
+        {going.map(g => (
+          // Storage is below the board, on the left.
+          <div key={g.key} className="piece going" style={{ ["--from" as string]: g.from < 0 ? `translate3d(0, ${cell * rows}px, 0)` : spot(g.from), ["--to" as string]: spot(g.to), animationDuration: `${GATHER_MS}ms` }}><Art id={g.id} /></div>
+        ))}
         {fx.map(f => (
           <div key={f.key} className={"fx " + f.kind} style={{ transform: spot(f.at) }}>
             {[0, 1, 2, 3, 4, 5].map(i => <i key={i} style={{ ["--a" as string]: `${i * 60 + 20}deg` }} />)}
