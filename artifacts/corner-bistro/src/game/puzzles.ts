@@ -34,6 +34,18 @@ export function layOut(p: Puzzle): PuzzleBoard {
   });
 }
 
+/** Bottles and bowls only merge as far as the dish calls for, so that nobody loses a bowl to a cake stand. */
+function merges(p: Puzzle, id: string): string | null {
+  const next = nextInChain(id);
+  return next && (!ITEMS[next].tool || [...partsOf(p.dish)].some(x => ITEMS[x].tool && ITEMS[x].tier! >= ITEMS[next].tier!)) ? next : null;
+}
+
+/** What thaws a frozen piece here: its match, something it combines with, or nothing. */
+export function thawedBy(p: Puzzle, id: string): "match" | "combine" | null {
+  if (merges(p, id)) return "match";
+  return RECIPES.some(r => r.via === "hand" && r.inputs.includes(id) && knowsFor(p)(r.out)) ? "combine" : null;
+}
+
 export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: number): Exclude<DropKind, "refuse"> {
   const a = board[from];
   const b = board[to];
@@ -41,7 +53,7 @@ export function puzzleDropKind(p: Puzzle, board: PuzzleBoard, from: number, to: 
   if (!b) return "move";
   if (b.ice === 2) return "none";
   const knows = knowsFor(p);
-  if (a.id === b.id && nextInChain(a.id)) return "merge";
+  if (a.id === b.id && merges(p, a.id) && !a.hold?.length && !b.hold?.length) return "merge";
   if (ITEMS[a.id].kind === "food") {
     if (isVessel(a.id) && !b.ice && ITEMS[b.id].kind === "food" && deviceMatches(a.id, [...(a.hold ?? []), b.id], knows).length) return "insert";
     if (ITEMS[b.id].kind === "device" || (isVessel(b.id) && !b.ice)) {
@@ -178,7 +190,7 @@ export function stepsFrom(p: Puzzle, pos: Pos, devices: Set<string>): Step[] {
   const { parts, byHand } = usefulFor(p);
   const shown = [...pos.ice].filter(([, x]) => !x.hidden);
   for (const [id, n] of count) {
-    const next = nextInChain(id);
+    const next = merges(p, id);
     if (!next) continue;
     if (n > 1) out.push({ foods: [id, id], via: "hand", out: next });
     for (const [at, x] of shown) if (x.id === id) out.push({ foods: [id, id], via: "hand", out: next, at });
@@ -252,7 +264,11 @@ export function hintFor(board: PuzzleBoard, step: Step): Hint {
     need.splice(i, 1);
   }
   for (const f of need) {
-    const i = board.findIndex((x, n) => x && !x.ice && x.id === f && !squares.includes(n));
+    const free = (n: number) => board[n]?.id === f && !board[n]!.ice && !squares.includes(n);
+    const i = board.findIndex((x, n) => free(n) && !x!.hold?.length);
+    // A bowl with something in it cannot be merged until that is out.
+    const full = i < 0 ? board.findIndex((_, n) => free(n)) : -1;
+    if (full >= 0) return { squares: [full], takeOut: full };
     if (i < 0) {
       const holder = board.findIndex(x => x?.hold?.includes(f));
       return { squares: [holder], takeOut: holder };

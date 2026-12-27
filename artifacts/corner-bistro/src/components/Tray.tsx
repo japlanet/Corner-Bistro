@@ -1,4 +1,4 @@
-import { CHAINS, GENS, ITEMS, lowName as low, NAMES, chainFrom, deviceMatches, isVessel, nextInChain, unlockLevel, usedIn } from "../game/content";
+import { CHAINS, GENS, STAND_LEVEL, ITEMS, lowName as low, NAMES, chainFrom, deviceMatches, nextInChain, unlockLevel, usedIn } from "../game/content";
 import { advise, canMake, canPour, isKnown, needs, orderReady, parts, shelved } from "../game/engine";
 import type { GameState, Piece } from "../game/engine";
 import { Art } from "./Art";
@@ -14,7 +14,6 @@ interface Props {
   onBin: () => void;
   onInfo: (id: string) => void;
   onSplit: () => void;
-  onPour: () => void;
   onEmpty: () => void;
   onFocus: (gen: string, chain: string) => void;
 }
@@ -30,7 +29,7 @@ function tip(s: GameState, have: Record<string, number>): string {
   if (next?.kind === "insert") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
   if (next?.kind === "combine") return `Drag the ${low(s.board[next.squares[0]]!.id)} onto the ${low(s.board[next.squares[1]]!.id)}.`;
   if (next?.kind === "take") return `Tap the ${low(s.board[next.squares[0]]!.id)}, then Take out.`;
-  if (next?.kind === "empty") return `Tap the ${low(s.board[next.squares[0]]!.id)}, then Empty.`;
+  if (next?.kind === "empty") return `Tap the ${low(s.board[next.squares[0]]!.id)} to empty it.`;
   if (next) {
     const goal = needs(s).chains.get(ITEMS[next.id].chain!);
     return `Drag two matching pieces together${goal ? `. Keep merging until you have ${low(CHAINS[ITEMS[next.id].chain!].items[goal - 1])}` : ""}.`;
@@ -51,9 +50,10 @@ function missing(s: GameState, p: Piece): string | null {
 /** What a piece of food is good for just now. */
 function purpose(s: GameState, id: string): string {
   const { keep, make } = needs(s);
-  if (canPour(s, id) && make.has("glass1")) return "Empty it: a bowl takes two bottles";
+  if (canPour(s, id) && make.has("glass1")) return "Tap it to empty it: a bowl takes two bottles";
   if (id === "glass1") return "Merge two for a mixing bowl";
-  if (isVessel(id)) return "Drop in flour, milk and an egg";
+  if (id === "glass3") return "Put the parts of a fancy cake on it";
+  if (id === "glass2") return make.has("glass3") ? "Merge two for a cake stand" : s.level < STAND_LEVEL ? "Drop in flour, milk and an egg" : "For dough, or merge two for a cake stand";
   const wanted = keep.get(id);
   const next = nextInChain(id);
   const known = usedIn(id, x => isKnown(s, x)).map(r => unlockLevel(r.out));
@@ -65,7 +65,7 @@ function purpose(s: GameState, id: string): string {
   return known.length ? `Used from level ${Math.min(...known)}` : "Nothing uses this yet";
 }
 
-export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSplit, onPour, onEmpty, onFocus }: Props) {
+export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSplit, onEmpty, onFocus }: Props) {
   const p = at >= 0 ? state.board[at] : null;
   const def = p ? ITEMS[p.id] : null;
   const learning = state.served < 2;
@@ -108,7 +108,6 @@ export function Tray({ state, at, have, unsaved, onStorage, onBin, onInfo, onSpl
           <b>{def.name}</b>
           <small>{learning ? tip(state, have) : purpose(state, p.id)}</small>
         </div>
-        {canPour(state, p.id) && <button className={"small" + (needs(state).make.has("glass1") ? " go" : "")} onClick={onPour}>Empty</button>}
         {parts(p.id) && <button className="small" onClick={onSplit}>Split</button>}
         <button className="small" onClick={() => onInfo(p.id)}>Info</button>
       </>

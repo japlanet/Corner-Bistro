@@ -5,13 +5,13 @@ import type { BoardHandle } from "./components/Board";
 import { Art } from "./components/Art";
 import { Orders } from "./components/Orders";
 import { Tray } from "./components/Tray";
-import { Book, DoughCard, ItemSheet, LevelUp, NextLevel, OnShelf, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
-import type { BookTab } from "./components/Sheets";
+import { Book, ItemSheet, LessonCard, LevelUp, NextLevel, OnShelf, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
+import type { Lesson, BookTab } from "./components/Sheets";
 import { RegularCard, TestKitchen } from "./components/Regulars";
 import { PuzzleScreen } from "./components/Puzzles";
 import { PUZZLES } from "./game/puzzles";
 import { RiddleCard, RiddleSheet } from "./components/Riddles";
-import { DOUGH_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches, isVessel } from "./game/content";
+import { DOUGH_LEVEL, STAND_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
 import { SAVE_KEY, isOldSave, parseSave } from "./game/save";
@@ -96,6 +96,9 @@ const load = () => {
   return saved;
 };
 
+/** Cake stands have come up, and nobody has explained them yet. */
+const standNews = (s: GameState) => s.level >= STAND_LEVEL && !s.standShown;
+
 export default function App() {
   const [state, setState] = useState<GameState>(() => load() ?? E.newGame());
   const live = useRef(state);
@@ -104,7 +107,7 @@ export default function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(() =>
     arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
-  const [lesson, setLesson] = useState<"first" | "changed" | null>(() => (relearn ? "changed" : null));
+  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : standNews(state) ? "stand" : null));
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
@@ -192,7 +195,7 @@ export default function App() {
             audio.playNope();
             const device = result.state.board[ev.at]!;
             const name = (id: string) => lowName(id);
-            if (isVessel(ev.device)) {
+            if (ev.device === "glass2") {
               const left = RECIPE_FOR.dough.inputs.filter(i => !device.hold?.includes(i)).map(name);
               say(`A mixing bowl takes flour, milk and an egg${device.hold?.length ? `. It still needs ${left.join(" and ")}` : ""}.`);
               break;
@@ -255,6 +258,7 @@ export default function App() {
           case "level":
             audio.playLevel();
             if (ev.level === DOUGH_LEVEL) setLesson("first");
+            if (ev.level === STAND_LEVEL) setLesson("stand");
             // Everything a level brings goes on a card; the last levels bring only coins.
             if (ev.unlocked.length || ev.dishes.length || PUZZLES.some(p => p.level === ev.level)) setLevel(ev);
             else say(`Level ${ev.level}! +${ev.coins} coins`, "coin");
@@ -318,7 +322,7 @@ export default function App() {
     setSelected(null);
     setSheet(null);
     setLevel(null);
-    setLesson(null);
+    setLesson(standNews(next) ? "stand" : null);
     setNews(null);
     setVerdict(null);
     setHint(null);
@@ -353,6 +357,10 @@ export default function App() {
       setSelected(p.uid);
       const kind = ITEMS[p.id].kind;
       if (kind === "gen") act(E.tapGenerator(live.current, at));
+      else if (E.canPour(live.current, p.id)) {
+        act(E.pourOut(live.current, at));
+        setSelected(live.current.board[at]!.uid);
+      }
       else if (p.cook) {
         window.clearTimeout(timers.current.get(p.uid));
         ready.current.add(p.uid);
@@ -472,7 +480,6 @@ export default function App() {
           else say("Drag food here to throw it away.");
         }}
         onInfo={openItem}
-        onPour={() => act(E.pourOut(live.current, at))}
         onSplit={() => act(E.split(live.current, at))}
         onEmpty={() => act(E.emptyDevice(live.current, at))}
         onFocus={(gen, chain) => {
@@ -596,7 +603,16 @@ export default function App() {
         />
       )}
       {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} onClose={() => setVerdict(null)} />}
-      {lesson && !level && !verdict && <DoughCard changed={lesson === "changed"} onClose={() => setLesson(null)} />}
+      {lesson && !level && !verdict && (
+        <LessonCard
+          key={lesson}
+          about={lesson}
+          onClose={() => {
+            if (lesson === "stand") act({ state: { ...live.current, standShown: true }, events: [] });
+            setLesson(standNews(live.current) ? "stand" : null);
+          }}
+        />
+      )}
       {news && !level && !verdict && !lesson && (
         <RegularCard
           event={news}

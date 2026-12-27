@@ -1,13 +1,11 @@
 // Desserts, cakes and trays. Pens and shared parts are in kit.ts.
-import { INK, at, bananaSlice, c, croissantBody, dots, e, l, lemonSlice, ne, nr, p, q, r, scoop, swirl } from "./kit.ts";
+import { INK, at, bananaSlice, c, croissantBody, dots, e, l, lemonSlice, ne, stand, nr, p, q, r, scoop, swirl } from "./kit.ts";
 import type { S } from "./kit.ts";
 
 // -- parts for this file ---------------------------------------------------------
 /** Place a part drawn about 0,0. */
 const put = (s: S, x: number, y: number, k = 1, a = 0): S => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})">${s}</g>`;
 const dish = (rim: S, inner = "#fff", y = 50, rx = 30, ry = 9.5): S => e(32, y, rx, ry, rim) + ne(32, y - 1.2, rx - 6, ry - 3.2, inner);
-/** Cake stand: a foot under a plate. */
-const stand = (f: S, y = 50): S => p(`M26 ${y}h12l4 11c0 2.500-20 2.500-20 0z`, f) + e(32, y, 29, 7.500, f) + ne(32, y - 1, 24, 4.800, "#fff", 0.45);
 /** The front half of a cake's rim, as a curve from left to right. */
 const arc = (x: number, y: number, rx: number, ry: number): S => `c0 ${ry * 1.33} ${rx * 2} ${ry * 1.33} ${rx * 2} 0`;
 /** Round cake layer: top centre at x, y. */
@@ -21,6 +19,8 @@ const icing = (x: number, y: number, rx: number, ry: number, f: S, drips: number
   const d = drips.map((len, i) => { const [ax] = on(i), [bx, by] = on(i + 1), my = on(i + 0.5)[1] + len, dw = (bx - ax) * 0.08; return `C${(ax + dw).toFixed(1)} ${my.toFixed(1)} ${(bx - dw).toFixed(1)} ${my.toFixed(1)} ${bx.toFixed(1)} ${(by + 1.5).toFixed(1)}`; }).join("");
   return p(`M${x - rx} ${y}${d}L${x + rx} ${y}A${rx} ${ry} 0 0 0 ${x - rx} ${y}z`, f);
 };
+/** Plain cheesecake: a crumbly brown base under a tall filling. */
+const cheese = (f: S): S => tier(32, 43, 24, 7, 7, "#b9763a") + dots([[13, 50], [21, 54.500], [31, 56], [42, 55], [51, 50.500]], 1.200, "#7d4a20") + tier(32, 26, 23.500, 7.500, 17, f);
 const berry = p("M0 9C-7 6-9-1-7-5c2-4 12-4 14 0 2 4 0 11-7 14z", "#e5403e") + dots([[-3.500, -1], [3.500, -1], [0, 3]], 1, "#ffd98a") + p("M0-4c-3 2-6 1-7-1 3 0 4-2 5-3h4c1 1 2 3 5 3-1 2-4 3-7 1z", "#5ea145");
 const halfBerry = p("M0 9C-7 6-9-1-7-5c2-4 12-4 14 0 2 4 0 11-7 14z", "#e5403e") + q("M0 6C-4 3-5-1-4-3c1-2 7-2 8 0 1 2 0 6-4 9z", "#ffb3a6") + q("M0 3c-2-2-2-4 0-5 2 1 2 3 0 5z", "#fff3ea");
 const cherry = l("M0-4C1-9 3-12 7-14", "#4d7a35", 2.2) + c(0, 1, 5.5, "#c9283b") + ne(-1.8, -1, 1.500, 1.800, "#fff", 0.7);
@@ -46,9 +46,23 @@ export default {
     bananaSlice(16, 19) + bananaSlice(48, 19) + put(berry, 24, 13, 0.95, -18) + put(berry, 40, 13, 0.95, 18) + put(berry, 32, 9.500, 1.05) + bananaSlice(10, 53) + bananaSlice(54, 53),
     0.6, 1.1, 0.981),
 
+  // Cheesecakes: a biscuit base, a thick pale filling, and something different on each.
+  choccheesecake: put(
+    stand(52) + cheese("#a9714c") + icing(32, 26, 23.500, 7.500, "#4a2115", [9, 15, 7, 13, 8, 16, 7]) + ne(23, 23.500, 7, 1.700, "#fff", 0.35) +
+    swirl(18, 19, 0.480) + swirl(46, 19, 0.480) + swirl(32, 23, 0.550) + p("M29 14L33 0l9 4-4 13z", "#7a4427") + l("M34 4l6 2.500", "#b98a72", 1.600) + p("M22 15l1-11 7 1 0 11z", "#5b2f1e"),
+    0.6, 1.5, 0.980),
+  vanillacheesecake: put(
+    stand(52) + cheese("#fff4d8") + ne(32, 26, 21, 6, "#f0c878") + ne(32, 26.500, 17.500, 4.600, "#ffe9b8") +
+    l("M13 22c10-6 22-2 38-9", "#4a2a18", 3.200) + [0, 72, 144, 216, 288].map(a => put(p("M0 0C-6-4-5-12 0-14 5-12 6-4 0 0z", "#fffdf4"), 34, 17, 1, a)).join("") + c(34, 17, 3.600, "#f6b92e"),
+    0.6, 1.5, 0.980),
+  lemoncheesecake: put(
+    stand(52) + cheese("#fff8dc") + icing(32, 26, 23.500, 7.500, "#ffd93b", [6, 10, 6, 11, 7, 9, 6]) + ne(20, 24.500, 5, 1.500, "#fff", 0.7) +
+    lemonSlice(23, 16, 0.950) + lemonSlice(42, 16, 0.950) + lemonSlice(32, 21, 1.050) + put(leafP, 32, 10, 0.62, -35) + put(leafP, 33, 10, 0.62, 40),
+    0.6, 1.5, 0.980),
+
   // Two golden sponges with thick jam and cream between.
   victoria: put(
-    stand("#8fb7d6", 52) + tier(32, 40, 23, 6, 9, "#e9b65c", "#f6d58c") + p("M8 36c-1 4 1 8 4 7 2 3 5 5 8 3 2 3 6 4 8 2 3 2 6 2 8 0 3 2 6 1 8-2 3 2 6 0 8-3 3 1 5-3 4-7z", "#fffaf0") +
+    stand(52) + tier(32, 40, 23, 6, 9, "#e9b65c", "#f6d58c") + p("M8 36c-1 4 1 8 4 7 2 3 5 5 8 3 2 3 6 4 8 2 3 2 6 2 8 0 3 2 6 1 8-2 3 2 6 0 8-3 3 1 5-3 4-7z", "#fffaf0") +
     p("M8 30c0 5 1 8 4 8 2 0 3 4 6 4s3-3 6-3 3 5 6 5 3-4 6-4 3 3 6 3 3-5 6-5 8-3 8-8z", "#cf2a3a") + tier(32, 19, 24, 7, 11, "#e9b65c", "#f6d58c") + ne(32, 18.500, 20, 5, "#fff", 0.85) + put(berry, 32, 10, 1.1) + put(leafP, 38, 17, 0.6, 70),
     1.5, 0.5, 0.955),
 
@@ -59,7 +73,7 @@ export default {
 
   // A slice: dark sponge, cream and cherries.
   blackforest: put(
-    dish("#c9d8dd", "#fff", 53, 31, 8.500) + p("M5 27v23l50 6V31z", "#5b2f1e") + p("M5 32.500v5l50 4.500v-5zM5 43v4.500l50 5.500v-5z", "#fffaf0") + dots([[15, 36], [27, 37.300], [39, 38.300], [50, 39.300], [20, 46.800], [33, 48.300], [46, 49.800]], 2.500, "#c9283b") +
+    stand(53) + p("M5 27v23l50 6V31z", "#5b2f1e") + p("M5 32.500v5l50 4.500v-5zM5 43v4.500l50 5.500v-5z", "#fffaf0") + dots([[15, 36], [27, 37.300], [39, 38.300], [50, 39.300], [20, 46.800], [33, 48.300], [46, 49.800]], 2.500, "#c9283b") +
     p("M55 31L24 14C13 15 6 20 5 27z", "#fffaf0") + p("M5 27c2 5 5 1 8 3s5 2 8 0 5 4 8 2 5 2 8 1 5 3 8 1 6 2 10-3L5 27z", "#fffaf0") + l("M34 25l4 1M40 28l4-1M22 26l3-2M12 24l3-1", "#5b2f1e", 2.200) + swirl(24, 15, 0.720) + put(cherry, 24, 5.500, 1.150),
     4.9, 10.6, 0.846),
 
@@ -98,13 +112,13 @@ export default {
 
   // Dark cake, mint-green icing, cream and leaves.
   mintcake: put(
-    stand("#f0ead8", 51) + tier(32, 27, 22, 7, 20, "#5b2f1e") + band(32, 38, 22, 7, "#a8e0bd", 4) + icing(32, 26, 22.500, 7.500, "#8fd6ab", [9, 16, 8, 14, 9, 17, 8]) + ne(22, 24, 6, 1.600, "#fff", 0.6) +
+    stand(51) + tier(32, 27, 22, 7, 20, "#5b2f1e") + band(32, 38, 22, 7, "#a8e0bd", 4) + icing(32, 26, 22.500, 7.500, "#8fd6ab", [9, 16, 8, 14, 9, 17, 8]) + ne(22, 24, 6, 1.600, "#fff", 0.6) +
     swirl(18, 21, 0.500) + swirl(46, 21, 0.500) + swirl(32, 24, 0.550) + sprig(32, 19, 1),
     0.0, -1.9, 1.000),
 
   // Coffee-coloured buttercream, a slice taken out, walnuts round the top.
   walnutcake: put(
-    stand("#7d94b5", 53) + tier(32, 25, 25, 9, 20, "#b9824e", "#d3a26c") + p("M22 33.500V54l10-8.500 21 5V30.500L32 25z", "#b9c6da") + p("M32 25L22 33.500V54l10-8.500z", "#e9ba66") + p("M32 25l21 5.500V50l-21-4.500z", "#f7d68e") + l("M33.500 35.500l18 4.300M30.500 36.500l-7 6", "#a56a38", 4) + l("M32 25l21 5.500M32 25l-10 8.500", "#d3a26c", 3.400) + l("M32 23l22.500 6M32 23l-11 9.500", INK, 1.400) +
+    stand(53) + tier(32, 25, 25, 9, 20, "#b9824e", "#d3a26c") + p("M22 33.500V54l10-8.500 21 5V30.500L32 25z", "#b9c6da") + p("M32 25L22 33.500V54l10-8.500z", "#e9ba66") + p("M32 25l21 5.500V50l-21-4.500z", "#f7d68e") + l("M33.500 35.500l18 4.300M30.500 36.500l-7 6", "#a56a38", 4) + l("M32 25l21 5.500M32 25l-10 8.500", "#d3a26c", 3.400) + l("M32 23l22.500 6M32 23l-11 9.500", INK, 1.400) +
     [[13, 23, -10], [24, 15.500, 5], [40, 15.500, -5], [51, 22, 10]].map(([x, y, a]) => put(walnut, x, y, 0.92, a)).join(""),
     0.0, -4.8, 1.000),
 
@@ -166,7 +180,7 @@ export default {
 
   // Brown banana cake under thick white icing, a pineapple flower on top.
   hummingbird: put(
-    stand("#f2b84b", 52) + tier(32, 29, 23, 7, 19, "#c07a38") + band(32, 39.500, 23, 7, "#fffaf0", 4.500) + dots([[14, 45], [22, 49], [33, 50], [44, 48], [50, 43]], 1.300, "#7a4218") + [[-62, 0.8], [-34, 1], [34, 1], [62, 0.8], [0, 1.1]].map(([a, k]) => put(leafP, 32, 14, k, a)).join("") + icing(32, 28, 24, 8, "#fffaf0", [8, 11, 8, 12, 8, 10]) +
+    stand(52) + tier(32, 29, 23, 7, 19, "#c07a38") + band(32, 39.500, 23, 7, "#fffaf0", 4.500) + dots([[14, 45], [22, 49], [33, 50], [44, 48], [50, 43]], 1.300, "#7a4218") + [[-62, 0.8], [-34, 1], [34, 1], [62, 0.8], [0, 1.1]].map(([a, k]) => put(leafP, 32, 14, k, a)).join("") + icing(32, 28, 24, 8, "#fffaf0", [8, 11, 8, 12, 8, 10]) +
     c(32, 21, 12, "#ffd83f") + l("M32 11.500v4M32 26.500v4M22.500 21h4M37.500 21h4M25.300 14.300l2.800 2.800M35.900 24.900l2.800 2.800M38.700 14.300l-2.800 2.800M28.100 24.900l-2.800 2.800", "#d99a1c", 1.700) + c(32, 21, 4, "#fffaf0") + bananaSlice(14, 27) + bananaSlice(50, 27) + bananaSlice(23, 33) + bananaSlice(41, 33),
     4.0, 5.7, 0.876),
 
@@ -177,7 +191,7 @@ export default {
 
   // Honey layers tied in gold, chocolates on top, a gold heart.
   goldcake: put(
-    stand("#e0a93a", 53) + tier(32, 27, 22, 7, 22, "#fffaf0") + band(32, 49, 22, 7, "#d9822a", 4.500) + l("M11 42.500c3 8.500 39 8.500 42 0", INK, 6.600) + l("M11.500 42.500c3 8.500 38 8.500 41 0", "#ffc42e", 4.200) + icing(32, 26, 22.500, 7.500, "#e8962c", [5, 9, 5, 9, 5, 8]) + ne(32, 25.500, 17, 4.500, "#ffd37a") +
+    stand(53) + tier(32, 27, 22, 7, 22, "#fffaf0") + band(32, 49, 22, 7, "#d9822a", 4.500) + l("M11 42.500c3 8.500 39 8.500 42 0", INK, 6.600) + l("M11.500 42.500c3 8.500 38 8.500 41 0", "#ffc42e", 4.200) + icing(32, 26, 22.500, 7.500, "#e8962c", [5, 9, 5, 9, 5, 8]) + ne(32, 25.500, 17, 4.500, "#ffd37a") +
     p("M32 49c-5-9-16-8-15-1s10 6 15 1c5 5 14 6 15-1s-10-8-15 1z", "#ffc42e") + l("M22 47c2-1 4 0 6 1M42 47c-2-1-4 0-6 1", "#b9801c", 1.500) + c(32, 49, 3, "#ffe07a") + l("M32 24V12", "#b9801c", 2.600) + p("M32 16C20 9 22 0 28.500 0c2 0 3 2 3.500 3 .5-1 1.500-3 3.500-3C42 0 44 9 32 16z", "#ffc42e") + q("M26 3c1-1 2-1.500 3-1-2 1-2 3-2 4-1 0-2-2-1-3z", "#fff", 0.7) + put(bonbon("#5a2a1a", "#f3d9b0"), 17, 24, 1.150) + put(bonbon("#8a4a2e", "#f3e3c8"), 47, 24, 1.150) + put(bonbon("#5a2a1a", "#ffc93d"), 32, 28, 1.150),
     2.4, 1.5, 0.925),
 
@@ -189,7 +203,7 @@ export default {
 
   // Three white tiers, pink ribbons, strawberries on each step.
   weddingcake: put(
-    e(32, 57, 29, 6, "#d9e3e8") + tier(32, 44, 25, 6, 10, "#fffaf0") + band(32, 53, 25, 6, "#f39ab0", 3.600) + tier(32, 29, 18, 5, 13, "#fffaf0") + band(32, 41, 18, 5, "#f39ab0", 3.600) + tier(32, 17, 11, 3.500, 11, "#fffaf0") + band(32, 27, 11, 3.500, "#f39ab0", 3) +
+    stand(53) + tier(32, 42, 25, 6, 10, "#fffaf0") + band(32, 51, 25, 6, "#f39ab0", 3.600) + tier(32, 29, 18, 5, 13, "#fffaf0") + band(32, 41, 18, 5, "#f39ab0", 3.600) + tier(32, 17, 11, 3.500, 11, "#fffaf0") + band(32, 27, 11, 3.500, "#f39ab0", 3) +
     p("M32 15C20 8 23-1 29 1c2 0 3 2 3 3 0-1 1-3 3-3 6-2 9 7-3 14z", "#e5405a") + put(berry, 46, 28, 0.85, 14) + put(berry, 11, 41, 0.85, -14) + put(berry, 21, 44, 0.85, 0) + l("M20 34q3 4 6 0t6 0 6 0", "#d8c39c", 1.600) + l("M30 49q4 4 8 0t8 0 7-2", "#d8c39c", 1.600),
     0.7, 0.9, 0.977),
 
@@ -202,7 +216,7 @@ export default {
 
   // Coconut-white cake, mango fan and half a coconut on top.
   tropicalgateau: put(
-    stand("#f28a6a", 52) + tier(32, 29, 23, 7, 19, "#fffdf6") + band(32, 39, 23, 7, "#ffb02a", 4) + [[12, 34, 20], [18, 37, -30], [26, 38, 10], [36, 39, 60], [45, 37, -10], [51, 34, 40], [14, 47, -20], [22, 51, 30], [32, 52, 0], [42, 51, -40], [50, 47, 20]].map(([x, y, a]) => put(l("M-1.800 0h3.600", "#cdbd9f", 1.800), x, y, 1, a)).join("") +
+    stand(52) + tier(32, 29, 23, 7, 19, "#fffdf6") + band(32, 39, 23, 7, "#ffb02a", 4) + [[12, 34, 20], [18, 37, -30], [26, 38, 10], [36, 39, 60], [45, 37, -10], [51, 34, 40], [14, 47, -20], [22, 51, 30], [32, 52, 0], [42, 51, -40], [50, 47, 20]].map(([x, y, a]) => put(l("M-1.800 0h3.600", "#cdbd9f", 1.800), x, y, 1, a)).join("") +
     [-62, -36, -10].map(a => put(mango, 25 + a * 0.12, 21, 1, a)).join("") + put(c(0, 0, 11, "#6b3f24") + ne(0, 0, 8.400, 8.400, "#fffdf6") + ne(1, 1, 5, 5, "#d5ddd8"), 43, 19) + put(leafP, 33, 28, 0.7, 100) + put(leafP, 32, 28, 0.7, -100),
     0.0, -4.5, 1.000),
 

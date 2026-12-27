@@ -113,3 +113,8 @@ export const foldedCrepe = (x: number, y: number, a: number): S => at(p("M8 44C1
 
 /** A finished picture from its parts. */
 export const frame = (parts: S): S => `<svg viewBox="-1 -3 66 68" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" overflow="visible">${parts}</svg>`;
+
+/** Glass cake stand: a foot under a plate whose top is at height y. */
+export const stand = (y = 50): S =>
+  p(`M27 ${y}h10c0 5 1 7 6 9 0 3.500-22 3.500-22 0 5-2 6-4 6-9z`, "#8fcccc") + e(32, y, 30, 7.500, "#9fd8d6") + ne(32, y - 0.8, 25.500, 5, "#d5f1ee")
+  + l(`M5 ${y + 1.5}c4 3.500 12 5 19 5.300`, "#fff", 1.600, 0.9);

@@ -23,22 +23,24 @@ function Tile({ id, onItem, got, label = true }: { id: string; onItem: (id: stri
   );
 }
 
-const VERBS: Record<string, string> = { hand: "Combine", merge: "Merge", empty: "Empty" };
+const VERBS: Record<string, string> = { hand: "Combine", merge: "Merge", empty: "Empty", glass3: "Build" };
 export const verb = (via: string) => VERBS[via] ?? DEVICES.find(d => d.id === via)?.verb ?? "Mix";
 /** Not in the recipe list, since every other merge is shown as a ladder. */
-const BOWL: Recipe = { out: "glass2", via: "merge", inputs: ["glass1", "glass1"] };
+const GLASS: Record<string, Recipe> = Object.fromEntries([1, 2].map(n => [`glass${n + 1}`, { out: `glass${n + 1}`, via: "merge", inputs: [`glass${n}`, `glass${n}`] }]));
+/** How many of a part are in hand for a step, counting what is already in its device. */
+const inHand = (r: Recipe, i: string, have: Record<string, number>) => (have[i] ?? 0) + (have[i === r.via ? i + "*" : `${r.via}:${i}`] ?? 0);
 /** Is everything for this step in hand? */
-const ready = (r: Recipe, have: Record<string, number>) => partsFor(r).every(i => (have[i] ?? 0) >= Math.max(1, r.inputs.filter(x => x === i).length));
+const ready = (r: Recipe, have: Record<string, number>) => partsFor(r).every(i => inHand(r, i, have) >= Math.max(1, r.inputs.filter(x => x === i).length));
 
 function RecipeRow({ r, have, onItem, next }: { r: Recipe; next?: boolean; have: Record<string, number>; onItem: (id: string) => void }) {
   return (
     <div className={"recipe" + (next ? " next" : "")}>
       {next && <em>Do this next</em>}
       {r.inputs.map((i, n) => (
-        <span key={n} className="part">{n > 0 && <b>+</b>}<Tile id={i} onItem={onItem} got={(have[i] ?? 0) > r.inputs.slice(0, n).filter(x => x === i).length} /></span>
+        <span key={n} className="part">{n > 0 && <b>+</b>}<Tile id={i} onItem={onItem} got={inHand(r, i, have) > r.inputs.slice(0, n).filter(x => x === i).length} /></span>
       ))}
       {isVessel(r.via)
-        ? <button className="via" onClick={() => onItem(r.via)} aria-label={`Mix in a ${lowName(r.via)}`}><Art id={r.via} /><small>{verb(r.via)}</small>→</button>
+        ? <button className="via" onClick={() => onItem(r.via)} aria-label={`${verb(r.via)} ${r.via === "glass3" ? "on" : "in"} a ${lowName(r.via)}`}><Art id={r.via} /><small>{verb(r.via)}</small>→</button>
         : <span className="via">{ITEMS[r.via] && <Art id={r.via} />}<small>{r.via === "hand" && r.inputs[0] === r.inputs[1] ? "Merge" : verb(r.via)}</small>→</span>}
       <Tile id={r.out} onItem={onItem} got={!!have[r.out]} />
     </div>
@@ -47,10 +49,12 @@ function RecipeRow({ r, have, onItem, next }: { r: Recipe; next?: boolean; have:
 
 /** Every cooking step behind a dish, in the order you would do them. Given what is in hand, leaves out parts already made, using each up once. */
 function stepsFor(id: string, spare?: Record<string, number>, out: Recipe[] = []): Recipe[] {
-  const r = id === BOWL.out ? BOWL : RECIPE_FOR[id] && recipeWith(id, spare ?? {});
+  const r = GLASS[id] ?? (RECIPE_FOR[id] && recipeWith(id, spare ?? {}));
   if (!r || out.includes(r)) return out;
   for (const i of partsFor(r)) {
-    if (spare?.[i]) spare[i] -= 1;
+    const there = i === r.via ? i + "*" : `${r.via}:${i}`;
+    if (spare?.[there]) spare[there] -= 1;
+    else if (spare?.[i]) spare[i] -= 1;
     else stepsFor(i, spare, out);
   }
   out.push(r);
@@ -130,7 +134,7 @@ export function Fetch({ state, order, onFetch }: { state: GameState; order: Orde
 
 export function OrderSheet({ order, state, have, onClose, onItem, onSwap, onSecret, onFetch }: { order: Order; state: GameState; onFetch: () => void; have: Record<string, number>; onClose: () => void; onItem: (id: string) => void; onSwap: () => void; onSecret?: () => void }) {
   // One pot of espresso cannot count towards two dishes.
-  const spare = larder(state);
+  const spare = larder(state, [order]);
   // Food already in the bowl or on the counter is ticked too: it is where it should be.
   const all = { ...spare };
   for (const i of order.items) if (spare[i]) spare[i] -= 1;
@@ -214,7 +218,7 @@ export function Book({ state, tab, onTab, onClose, onItem, onRegular, onPuzzle }
     ? Object.values(CHAINS).map(c => ({ name: c.name, ids: c.items }))
     : [
       { name: "Coffee and hot drinks", ids: FOODS.filter(f => f.shelf).sort((a, b) => unlockLevel(a.id) - unlockLevel(b.id)).map(f => f.id) },
-      ...[{ id: "glass2", name: "Mixing bowl" }, ...DEVICES, { id: "hand", name: "Put together by hand" }].map(d => ({ name: d.name, ids: RECIPES.filter(r => r.via === d.id && !r.alt && !ITEMS[r.out].shelf && isKnown(state, r.out)).map(r => r.out) })),
+      ...[{ id: "glass2", name: "Mixing bowl" }, { id: "glass3", name: "Cake stand" }, ...DEVICES, { id: "hand", name: "Put together by hand" }].map(d => ({ name: d.name, ids: RECIPES.filter(r => r.via === d.id && !r.alt && !ITEMS[r.out].shelf && isKnown(state, r.out)).map(r => r.out) })),
     ].filter(g => g.ids.length);
   const tally = (list: { id: string }[]) => `${list.filter(f => seen.has(f.id)).length} / ${list.length}`;
   const count = tab === "dishes" ? tally(FOODS.filter(f => f.serve))
@@ -275,7 +279,8 @@ export function Settings(props: { state: GameState; sfx: boolean; music: boolean
       <ul className="help">
         <li>Tap a generator for ingredients, or hold it for a steady stream.</li>
         <li>Drag matching ingredients together to merge them. Split undoes a merge, or takes apart food put together by hand.</li>
-        <li>Dough is mixed in a bowl. Tap a bottle of milk and choose Empty; two empty bottles merge into a bowl. Drop in flour, milk and an egg. Each bowl makes one dough.</li>
+        <li>Dough is mixed in a bowl. Tap a bottle of milk to empty it; two empty bottles merge into a bowl. Drop in flour, milk and an egg. Each bowl makes one dough.</li>
+        <li>Two empty bowls merge into a cake stand. Put the parts of a cheesecake or another fancy cake on it in any order. It goes out with the cake.</li>
         <li>Milk, syrup and ice can go into any coffee, in any order. Two espressos merge into a double, and two doubles into an XL.</li>
         <li>Bigger dishes are made in stages. Cook each part, then put the parts on the chef's counter in any order.</li>
         <li>Drop food on a device to cook it, or onto other food to combine them. Good targets glow while you drag.</li>
@@ -315,10 +320,12 @@ export function NextLevel({ state, onClose }: { state: GameState; onClose: () =>
   );
 }
 
-/** Making dough, step by step: shown when it first comes up, and to players who knew it the old way. */
-export function DoughCard({ changed, onClose }: { changed: boolean; onClose: () => void }) {
+export type Lesson = "first" | "changed" | "stand";
+/** Making dough or a cake stand, step by step: shown when it first comes up, and to players who knew it the old way. */
+export function LessonCard({ about, onClose }: { about: Lesson; onClose: () => void }) {
+  const changed = about === "changed";
   const row = (text: string, parts: string[], out: string[]) => (
-    <li>
+    <li className={parts.length > 3 ? "long" : ""}>
       <span>{parts.map((i, n) => <span key={n}>{n > 0 && <b>+</b>}<Art id={i} /></span>)}<b>→</b>{out.map(i => <Art key={i} id={i} />)}</span>
       <small>{text}</small>
     </li>
@@ -326,15 +333,18 @@ export function DoughCard({ changed, onClose }: { changed: boolean; onClose: () 
   return (
     <div className="shade centre" onClick={onClose}>
       <section className="panel card" role="dialog" aria-modal="true">
-        <p className="kicker">{changed ? "Dough is made in a bowl now" : "How to make dough"}</p>
-        <ol className="lesson">
-          {row("Tap a bottle of milk, then Empty.", ["milk1"], ["glass1"])}
+        <p className="kicker">{about === "stand" ? "Cake stands" : changed ? "Dough is made in a bowl now" : "How to make dough"}</p>
+        {about === "stand" ? <ol className="lesson">
+          {row("Merge two bowls into a cake stand.", ["glass2", "glass2"], ["glass3"])}
+          {row("Put the parts of a fancy cake on it, in any order.", ["cookie", "milk4", "sweet4", "glass3"], ["choccheesecake"])}
+        </ol> : <ol className="lesson">
+          {row("Tap a bottle of milk to empty it.", ["milk1"], ["glass1"])}
           {row("Merge two bottles into a bowl.", ["glass1", "glass1"], ["glass2"])}
           {row("Drop flour, milk and an egg in the bowl. It gets used up.", ["flour2", "milk1", "egg1"], ["dough"])}
           {row("Bake it into bread, bagels, cakes and pizza.", ["dough", "flour1", "d-oven"], ["bread"])}
-        </ol>
+        </ol>}
         {changed && <p className="note">Milk now comes from the drinks cart, and eggs from the meat cooler. Everything you had is still here.</p>}
-        <button className="wide go" onClick={onClose}>{changed ? "Got it" : "Let's bake"}</button>
+        <button className="wide go" onClick={onClose}>{about === "first" ? "Let's bake" : "Got it"}</button>
       </section>
     </div>
   );

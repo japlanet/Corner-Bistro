@@ -6,16 +6,28 @@ const VERSIONS: Record<string, string> = list;
 export const artUrl = (id: string) => `${import.meta.env.BASE_URL}art/${id}.webp?v=${VERSIONS[id]}`;
 
 const kept: HTMLImageElement[] = [];
-/** Load everything up front, so nothing pops in late mid-game. */
+/** Pictures fetched at once: few enough that one the player opens meanwhile does not have to queue. */
+const LANES = 4;
+/** What is on screen has arrived, or failed. */
+const settled = () => [...document.images].every(i => i.complete);
+
+/** Load everything ahead of time, so nothing pops in late mid-game. Always gives way to what is on screen. */
 export function preloadArt(): void {
   if (kept.length) return;
-  for (const id of Object.keys(VERSIONS)) {
+  const todo = Object.keys(VERSIONS);
+  const next = () => {
+    if (!todo.length) return;
+    if (!settled()) {
+      window.setTimeout(next, 100);
+      return;
+    }
     const img = new Image();
-    // What is on screen goes first.
     img.fetchPriority = "low";
-    img.src = artUrl(id);
+    img.onload = img.onerror = next;
+    img.src = artUrl(todo.shift()!);
     kept.push(img);
-  }
+  };
+  for (let i = 0; i < LANES; i++) next();
 }
 
 /** One picture. */

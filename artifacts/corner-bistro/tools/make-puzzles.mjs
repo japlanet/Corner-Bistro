@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const { CHAINS, ITEMS, PUZZLE_DISHES, RECIPE_FOR, isVessel, partsFor } = await import(path.join(ROOT, "src/game/content.ts"));
-const { layOut, luck, solve } = await import(path.join(ROOT, "src/game/puzzles.ts"));
+const { layOut, luck, solve, thawedBy } = await import(path.join(ROOT, "src/game/puzzles.ts"));
 
 let seed = 20261226;
 // Each level starts from its own seed, so it comes out the same whichever process makes it.
@@ -61,7 +61,10 @@ function candidate(level) {
     const c = CHAINS[ITEMS[any([...loose, ...frozen.map(f => f.id)].filter(x => ITEMS[x].chain)) ?? "bean1"].chain];
     if (!c) return null;
     const id = c.items[Math.floor(rng() * Math.min(3, c.items.length))];
-    if (rng() < 0.5) loose.push(id);
+    const thaws = thawedBy({ level, dish }, id);
+    // A spare stand would do half the work, or sit there frozen for good.
+    if (ITEMS[id].tool && !thaws) continue;
+    if (rng() < 0.5 || !thaws) loose.push(id);
     else frozen.push({ id, time: 2000 });
   }
   const cells = Array(cols * rows).fill(".");

@@ -1,4 +1,4 @@
-import { INK, at, c, crispBacon, dots, e, friedEgg, l, lemonSlice, lobster, ne, p, plate, q, r, scoop, shrimp, type S } from "./kit.ts";
+import { INK, at, c, crispBacon, dots, e, friedEgg, l, lemonSlice, lobster, ne, p, plate, q, r, scoop, shrimp, stand, type S } from "./kit.ts";
 
 // The prize dishes from the puzzles, levels 21 to 40.
 
@@ -114,7 +114,7 @@ export default {
 
   // Biscuit base, pale cheese, a glossy mango top and a rose of mango slices.
   mangocheesecake:
-    e(32, 48, 30, 11, "#77b7c4") + ne(32, 46.500, 24, 7.500, "#eef8fa") +
+    stand(52) +
     p("M9 40v7c0 9 46 9 46 0v-7z", "#b9763a") + dots([[15, 48], [22, 51], [31, 52], [41, 51], [49, 48]], 1.2, "#7d4a20") + p("M9 24v17c0 9 46 9 46 0V24z", "#fff4d8") +
     e(32, 24, 23, 9.5, "#ffa51f") + p("M9 24c0 7 2 9 4 9s3-3 5-1 1 6 4 6 3-4 6-3 2 5 5 5 3-6 6-5 2 4 5 3 2-5 5-4 6-3 6-10c-2 10-44 10-46 0z", "#ffa51f") + ne(20, 21, 6, 2, "#fff", 0.5) +
     p("M16 20c0-7 6-11 11-9l5 11c-6 4-14 3-16-2z", "#ffc93d") + p("M48 20c0-7-6-11-11-9l-5 11c6 4 14 3 16-2z", "#ffc93d") + p("M23 13C24 5 40 5 41 13c0 6-4 11-9 11s-9-5-9-11z", "#ffb62e") + p("M27 15c0-5 9-6 10-1 0 4-2 7-5 7s-5-3-5-6z", "#ffd65c") + l("M30 15c1-2 4-2 4 0", "#d97f12", 1.8) + basil(43, 8, 0.24, 75),

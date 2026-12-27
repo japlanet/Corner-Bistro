@@ -128,13 +128,16 @@ chain("green", "Greens", ["Basil", "Mint", "Spinach", "Broccoli", "Avocado"], []
 chain("mush", "Mushrooms", ["Button mushroom", "Brown mushrooms", "Flat mushroom", "Truffle"], []);
 chain("trop", "Island fruit", ["Lime", "Orange", "Mango", "Coconut", "Fruit hamper"], [5]);
 chain("nut", "Nuts and honey", ["Almonds", "Walnuts", "Peanut butter", "Honey pot"], []);
-chain("glass", "Bottles and bowls", ["Empty bottle", "Mixing bowl"], []);
+chain("glass", "Bottles and bowls", ["Empty bottle", "Mixing bowl", "Cake stand"], []);
 ITEMS.milk5.from = 3;
 
 /** Dough: empty two bottles of milk, merge them into a bowl, and mix flour, milk and an egg in it. */
 export const DOUGH_LEVEL = 3;
 for (const id of CHAINS.glass.items) Object.assign(ITEMS[id], { tool: true, from: DOUGH_LEVEL });
 RECIPES.push({ out: "glass1", via: "empty", inputs: ["milk1"] });
+/** Two bowls make a cake stand. Like a bowl it is filled on the board, and goes out with the cake. */
+export const STAND_LEVEL = 6;
+ITEMS.glass3.from = STAND_LEVEL;
 
 /** Dishes added while this is set go on the menu at that level. */
 let from = 0;
@@ -145,6 +148,9 @@ function dish(id: string, name: string, via: string, inputs: string[], serve = t
   RECIPES.push({ out: id, via, inputs });
   for (const o of others) RECIPES.push({ out: id, via, inputs: o, alt: true });
 }
+
+/** A fancy cake: its parts go on a cake stand, in any order. */
+const onStand = (id: string, name: string, inputs: string[]) => dish(id, name, "glass3", inputs);
 
 // Coffee bar. Milk, syrup and ice go into any coffee in any order, so most have more than one recipe.
 dish("espresso", "Espresso", "d-coffee", ["bean3"]);
@@ -424,7 +430,7 @@ dish("honeywaffles", "Honey waffles", "hand", ["waffles", "nut4"]);
 dish("coconutcooler", "Pineapple coconut cooler", "d-blender", ["fruit5", "trop4"]);
 from = 40;
 dish("seafoodplatter", "Seafood platter", "hand", ["grilledlobster", "garlicprawns"]);
-dish("celebrationcake", "Celebration cake", "hand", ["strawberrycake", "sweet5"]);
+onStand("celebrationcake", "Celebration cake", ["strawberrycake", "sweet5"]);
 dish("trufflesteak", "Truffle steak", "hand", ["steak", "mush4"]);
 from = 0;
 
@@ -438,12 +444,14 @@ const build = (id: string, name: string, inputs: string[]) => dish(id, name, "d-
 from = 5;
 dish("breakfastroll", "Bacon and egg roll", "hand", ["buns", "baconeggs"]);
 from = 6;
+onStand("choccheesecake", "Chocolate cheesecake", ["cookie", "milk4", "sweet4"]);
 dish("bacsalad", "Bacon and egg salad", "hand", ["gardensalad", "baconeggs"]);
 from = 7;
 dish("pastabake", "Sausage pasta bake", "d-oven", ["mac", "sausages", "salad4"]);
 from = 8;
 dish("pasty", "Farmhouse pasty", "d-oven", ["pastry", "meat3", "root2"]);
 from = 9;
+onStand("vanillacheesecake", "Vanilla cheesecake", ["cookie", "milk4", "syr1"]);
 dish("fishchowder", "Seafood chowder", "d-pot", ["fish2", "fish3", "milk1", "root4"]);
 from = 10;
 dish("grilledchicken", "Grilled chicken", "d-grill", ["chick3"]);
@@ -469,7 +477,8 @@ build("grandpancakes", "Grand pancake stack", ["pancakes", "fruit2", "fruit4", "
 dish("meringue", "Meringue", "d-oven", ["egg3", "sweet2"]);
 from = 15;
 dish("mayo", "Mayonnaise", "d-blender", ["egg1", "fruit3"], false);
-build("victoria", "Victoria sponge", ["cake", "jam", "cream"]);
+onStand("victoria", "Victoria sponge", ["cake", "jam", "cream"]);
+onStand("lemoncheesecake", "Lemon cheesecake", ["cookie", "milk4", "fruit3"]);
 build("prawnroll", "Prawn roll", ["buns", "garlicprawns", "mayo", "salad2"]);
 build("fishburger", "Fish burger", ["buns", "batteredfish", "mayo"]);
 from = 16;
@@ -482,7 +491,7 @@ dish("baguette", "Baguette", "d-oven", ["dough", "milk1"]);
 dish("tomsauce", "Tomato sauce", "d-pot", ["salad4", "milk3"], false);
 dish("panmeatballs", "Fried meatballs", "d-pan", ["meat3", "egg2"], false);
 build("meatballsub", "Meatball baguette", ["baguette", "panmeatballs", "tomsauce", "milk4"]);
-build("blackforest", "Black Forest cake", ["choccake", "fruit1", "cream"]);
+onStand("blackforest", "Black Forest cake", ["choccake", "fruit1", "cream"]);
 from = 18;
 dish("chouxdough", "Choux dough", "d-pot", ["flour2", "milk3", "egg1"], false);
 dish("choux", "Choux puffs", "d-oven", ["chouxdough"], false);
@@ -528,12 +537,12 @@ build("chickenwaffles", "Fried chicken and waffles", ["waffles", "friedchicken",
 build("grandbreakfast", "Grand breakfast", ["hashbrown", "fullbreakfast", "garlicmush"]);
 from = 29;
 build("mushcheeseburger", "Mushroom cheeseburger", ["buns", "patty", "garlicmush", "milk4"]);
-build("mintcake", "Mint chocolate cake", ["choccake", "green2", "cream"]);
+onStand("mintcake", "Mint chocolate cake", ["choccake", "green2", "cream"]);
 from = 30;
 build("dumplingplatter", "Dumpling platter", ["dumplings", "springrolls", "prawnparcels"]);
 dish("trufflemac", "Truffle macaroni", "d-oven", ["mac", "mush4"]);
 from = 31;
-build("walnutcake", "Coffee and walnut cake", ["cake", "espresso", "nut2", "cream"]);
+onStand("walnutcake", "Coffee and walnut cake", ["cake", "espresso", "nut2", "cream"]);
 build("tropicalpavlova", "Tropical pavlova", ["meringue", "cream", "trop3", "fruit5"]);
 dish("nutchicken", "Peanut chicken", "d-wok", ["chick3", "nut3", "root2"]);
 from = 32;
@@ -611,7 +620,7 @@ from = 56;
 build("bento", "Bento box", ["ricebowl", "sushi", "grilledsalmon"]);
 build("bistroramen", "Beef ramen", ["noodlesoup", "slowbeef", "poached", "mush1"]);
 from = 57;
-build("hummingbird", "Banana pineapple cake", ["bananabread", "fruit5", "cream"]);
+onStand("hummingbird", "Banana pineapple cake", ["bananabread", "fruit5", "cream"]);
 dish("pumpkinpie", "Pumpkin pie", "d-oven", ["pastry", "root5", "egg2"]);
 from = 58;
 build("philly", "Cheesesteak baguette", ["baguette", "slowbeef", "cheesesauce"]);
@@ -622,7 +631,7 @@ dish("ravioli", "Lobster ravioli", "d-pot", ["rawravioli", "cheesesauce"]);
 build("cheeseboard", "Cheese board", ["fine2", "fine3", "fine4", "bread"]);
 from = 60;
 build("harvestfeast", "Harvest feast", ["roastchicken", "honeypumpkin", "garlicgreens"]);
-build("goldcake", "Golden anniversary cake", ["honeycake", "cream", "sweet5"]);
+onStand("goldcake", "Golden anniversary cake", ["honeycake", "cream", "sweet5"]);
 from = 0;
 
 // ---------------------------------------------------------------------------
@@ -746,7 +755,7 @@ prize(29, "stuffedmush", "Stuffed mushrooms", "d-oven", ["mush3", "milk4", "gree
 prize(30, "wellington", "Beef Wellington", "d-oven", ["steak", "mush2", "pastry"]);
 prize(31, "chocorange", "Chocolate orange cake", "hand", ["choccake", "trop2"]);
 prize(32, "satay", "Vegetable satay", "hand", ["skewers", "nut3"]);
-prize(33, "mangocheesecake", "Mango cheesecake", "d-freezer", ["cookie", "trop3", "milk4"]);
+prize(33, "mangocheesecake", "Mango cheesecake", "glass3", ["cookie", "trop3", "milk4"]);
 prize(34, "trufflepizza", "Truffle pizza", "d-clay", ["pizzabase", "milk4", "mush4"]);
 prize(35, "biryani", "Biryani", "d-clay", ["ricebowl", "spice4", "root2"]);
 prize(36, "honeysalmon", "Honey glazed salmon", "d-clay", ["fish4", "spice2", "nut4"]);
@@ -763,14 +772,14 @@ prize(46, "fourcheese", "Four cheese pizza", "d-chef", ["pizza", "fine1", "fine2
 prize(47, "muffuletta", "Deli stack", "d-chef", ["bread", "cured1", "cured2", "fine1", "salad5"]);
 prize(48, "tapas", "Tapas board", "d-chef", ["garlicprawns", "cured3", "garlicmush"]);
 prize(49, "calzone", "Calzone", "d-oven", ["pizzabase", "fine1", "cured2"]);
-prize(50, "weddingcake", "Wedding cake", "d-chef", ["cake", "strawberrycake", "cream"]);
+prize(50, "weddingcake", "Wedding cake", "glass3", ["cake", "strawberrycake", "cream"]);
 prize(51, "dessertboard", "Dessert board", "d-chef", ["cherrypie", "brownies", "vanilla"]);
 prize(52, "winterstew", "Winter stew", "d-slow", ["meat4", "mush2", "root5"]);
 prize(53, "poutine", "Poutine", "d-chef", ["fries", "slowbeef", "fine1"]);
 prize(54, "grandlasagne", "Grand lasagne", "d-oven", ["pasta", "ragu", "cheesesauce"]);
 prize(55, "thali", "Curry banquet", "d-chef", ["curry", "ricebowl", "naan", "salad3"]);
 prize(56, "sushiboat", "Sushi boat", "d-chef", ["sushi", "ricebowl", "grilledlobster"]);
-prize(57, "tropicalgateau", "Tropical gateau", "d-chef", ["cake", "cream", "trop3", "trop4"]);
+prize(57, "tropicalgateau", "Tropical gateau", "glass3", ["cake", "cream", "trop3", "trop4"]);
 prize(58, "towerburger", "Tower burger", "d-chef", ["buns", "patty", "crispychicken", "crispybacon", "milk4"]);
 prize(59, "tastingplate", "Chef's tasting plate", "d-chef", ["steak", "garlicprawns", "risotto"]);
 prize(60, "bistrofeast", "The bistro feast", "d-chef", ["roastchicken", "grilledlobster", "gardensalad", "bread"]);

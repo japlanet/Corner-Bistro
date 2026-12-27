@@ -74,6 +74,8 @@ export interface GameState {
   look: string;
   /** New orders until the next riddle. */
   riddleIn: number;
+  /** The player has been told about cake stands. */
+  standShown?: boolean;
   nextUid: number;
 }
 
@@ -219,12 +221,18 @@ export interface Needs {
   make: Set<string>;
   /** How to make each of those, given what is there already. */
   plan: Map<string, Recipe>;
+  /** Devices, bowls and stands that already hold part of one of those. */
+  begun: Piece[];
 }
 
-/** Everything in hand, with what has been put in devices so far. */
-export function larder(s: GameState): Record<string, number> {
+/**
+ * Everything in hand for these orders. Food already in the device it is wanted in is listed apart, as
+ * "d-oven:dough", since it is of no use elsewhere; and a bowl with food in it as "glass2*", since it cannot be merged.
+ */
+export function larder(s: GameState, orders: Order[]): Record<string, number> {
   const have = stock(s);
-  for (const p of s.board) for (const id of begun(p) ? [...p!.hold!, p!.id] : p?.hold ?? []) have[id] = (have[id] ?? 0) + 1;
+  for (const p of needs(s, orders).begun)
+    for (const key of [...p.hold!.map(i => `${p.id}:${i}`), ...(begun(p) ? [p.id + "*"] : [])]) have[key] = (have[key] ?? 0) + 1;
   return have;
 }
 
@@ -234,7 +242,7 @@ export function needs(s: GameState, orders: Order[] = s.orders): Needs {
   const inside: Record<string, number> = {};
   for (const p of s.board) if (p?.cook) inside[p.cook] = (inside[p.cook] ?? 0) + 1;
   const started = s.board.filter(p => p?.hold?.length);
-  const out: Needs = { keep: new Map(), chains: new Map(), make: new Set(), plan: new Map() };
+  const out: Needs = { keep: new Map(), chains: new Map(), make: new Set(), plan: new Map(), begun: [] };
   const take = (id: string, order: Order, dish: string): boolean => {
     if (inside[id]) return !!inside[id]--;
     if (!loose[id]) return false;
@@ -260,8 +268,13 @@ export function needs(s: GameState, orders: Order[] = s.orders): Needs {
       // Wanted twice: the first one had the pick of what is there.
       if (!out.plan.has(id)) out.plan.set(id, recipe);
       const { via, inputs } = recipe;
-      const n = started.findIndex(p => p!.id === via && p!.hold!.every(h => inputs.includes(h)));
-      const held = n < 0 ? [] : started.splice(n, 1)[0]!.hold!;
+      // Of several, the one that is good for the fewest other dishes, then the fullest.
+      const suits = started.filter(p => p!.id === via && p!.hold!.every(h => inputs.includes(h)));
+      const ways = (p: Piece | null) => deviceMatches(p!.id, p!.hold!, x => canMake(s, x)).length;
+      if (suits.length > 1) suits.sort((a, b) => ways(a) - ways(b) || b!.hold!.length - a!.hold!.length);
+      const n = suits.length ? started.indexOf(suits[0]) : -1;
+      const held = n < 0 ? [] : started[n]!.hold!;
+      if (n >= 0) out.begun.push(...(started.splice(n, 1) as Piece[]));
       if (n < 0 && isVessel(via)) visit(via, order, dish);
       inputs.filter(i => !held.includes(i)).forEach(i => visit(i, order, dish));
     }
@@ -534,13 +547,19 @@ export type DropKind = "move" | "swap" | "merge" | "combine" | "insert" | "refus
 /** Can this food go in this bowl, with what is in it already? */
 export const fitsIn = (bowl: Piece, food: string, knows: (id: string) => boolean): boolean => deviceMatches(bowl.id, [...(bowl.hold ?? []), food], knows).length > 0;
 
+/** What two matching pieces make. Bowls with food in them stay as they are, and nothing makes a cake stand before there are cakes for it. */
+function mergesTo(s: GameState, a: Piece, b: Piece): string | null {
+  const next = nextInChain(a.id);
+  return next && !begun(a) && !begun(b) && (!ITEMS[next].tool || canMake(s, next)) ? next : null;
+}
+
 /** What dropping the piece at `from` onto `to` would do. Also used to light up targets while dragging. */
 export function dropKind(s: GameState, from: number, to: number): DropKind {
   const a = s.board[from];
   const b = s.board[to];
   if (!a || from === to) return "none";
   if (!b) return "move";
-  if (a.id === b.id && nextInChain(a.id)) return "merge";
+  if (a.id === b.id && mergesTo(s, a, b)) return "merge";
   if (ITEMS[a.id].kind === "food") {
     // A bowl can also be brought to the food.
     if (isVessel(a.id) && ITEMS[b.id].kind === "food" && fitsIn(a, b.id, id => canMake(s, id))) return "insert";
@@ -564,7 +583,8 @@ export function drop(state: GameState, from: number, to: number): Result {
     s.board[to] = a;
     s.board[from] = b;
     events.push({ t: "move" });
-    const later = b && handRecipe(a.id, b.id, x => !ITEMS[x].secret && !ITEMS[x].puzzle)?.out;
+    const later = b && (handRecipe(a.id, b.id, x => !ITEMS[x].secret && !ITEMS[x].puzzle)?.out
+      ?? (a.id === b.id && !begun(a) && !begun(b) ? nextInChain(a.id) : null));
     if (later) events.push({ t: "later", id: later, level: unlockLevel(later) });
   } else if (kind === "merge" || kind === "combine") {
     const id = kind === "merge" ? nextInChain(a.id)! : handRecipe(a.id, b!.id, x => canMake(s, x))!.out;
@@ -847,20 +867,26 @@ export interface Advice {
 
 /** A good next move: finish something ordered, else merge towards it, else tidy up a pair. Never uses up food an order needs as it is. */
 export function advise(s: GameState): Advice | null {
-  const { keep, chains, make, plan } = needs(s);
+  const { keep, chains, make, plan, begun: inUse } = needs(s);
   // What is ready to serve is not an ingredient.
   const spare = stock(s);
   for (const o of s.orders) for (const i of o.items) if (spare[i]) spare[i] -= 1;
   const find = (id: string) => (spare[id] ? s.board.findIndex(p => p?.id === id) : -1);
   const twoOf = (id: string) => ((spare[id] ?? 0) < 2 ? [-1, -1] : [...s.board.flatMap((p, i) => (p?.id === id ? [i] : [])), -1]);
   let blocked: Advice | null = null;
-  for (const id of make) {
+  // Taking food out needs a free square.
+  const room = s.board.some(p => !p);
+  // Food first, so that a bowl goes to the dough that is waiting for it before two make a stand.
+  for (const id of [...make].sort((a, b) => Number(!!ITEMS[a].tool) - Number(!!ITEMS[b].tool))) {
     const r = plan.get(id) ?? RECIPE_FOR[id];
     if (!r) {
-      // A bowl, from two bottles.
+      // Another one is wanted, and one is sitting there with food in it that nobody is waiting for.
+      const idle = s.board.findIndex(p => p?.id === id && begun(p) && !inUse.includes(p));
+      if (idle >= 0 && room) return { squares: [idle, idle], kind: "take", id };
+      // A bowl, from two bottles; or a stand, from two bowls that nothing else needs.
       const under = CHAINS[ITEMS[id].chain!].items[ITEMS[id].tier! - 2];
-      const [a, b] = s.board.flatMap((p, i) => (p?.id === under ? [i] : []));
-      if (b !== undefined) return { squares: [a, b], kind: "merge", id };
+      const [a, b] = s.board.flatMap((p, i) => (p?.id === under && !begun(p) ? [i] : []));
+      if (b !== undefined && !(isVessel(under) && make.has(under))) return { squares: [a, b], kind: "merge", id };
       continue;
     }
     if (r.via === "empty") {
@@ -884,14 +910,14 @@ export function advise(s: GameState): Advice | null {
     const at = s.board.findIndex(d => d?.id === r.via && !d.cook && !isVessel(d.id) && d.hold?.length && !d.hold.every(h => r.inputs.includes(h)));
     if (at >= 0 && r.inputs.every(i => find(i) >= 0)) blocked ??= { squares: [at, at], kind: "take", id };
   }
-  if (blocked) return blocked;
+  if (blocked && room) return blocked;
   const have = stock(s);
   const pairs: { squares: [number, number]; id: string; useful: boolean }[] = [];
   const first = new Map<string, number>();
   for (let at = 0; at < CELLS; at++) {
     const id = s.board[at]?.id;
     const next = id && nextInChain(id);
-    if (!id || !next || have[id] - (keep.get(id)?.count ?? 0) < 2) continue;
+    if (!id || !next || begun(s.board[at]) || (isVessel(id) && !make.has(next)) || have[id] - (keep.get(id)?.count ?? 0) < 2) continue;
     const other = first.get(id);
     if (other === undefined) first.set(id, at);
     else pairs.push({ squares: [other, at], id: next, useful: (chains.get(ITEMS[id].chain!) ?? 0) > ITEMS[id].tier! });
@@ -913,7 +939,7 @@ export function stepNeeds(fav: number, step: number): { foods: string[]; via: st
 }
 
 /** Never part of a secret dish, and there are too many to leave in: the longer coffees, and what the chef's counter turns out. */
-const finished = (id: string): boolean => RECIPE_FOR[id]?.via === "d-chef" || (ITEMS[id].shelf === "coffee" && !["espresso", "latte", "cappuccino", "mocha", "hotchoc"].includes(id));
+const finished = (id: string): boolean => ["d-chef", "glass3"].includes(RECIPE_FOR[id]?.via) || (ITEMS[id].shelf === "coffee" && !["espresso", "latte", "cappuccino", "mocha", "hotchoc"].includes(id));
 
 /** Everything that could go in: any food the kitchen can make, except parts of secret dishes. */
 export function pantryFor(s: GameState): string[] {

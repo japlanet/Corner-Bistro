@@ -12,8 +12,10 @@ and nothing to buy.
   food put together by hand.
 - **Combine** two foods by dropping one on the other. **Cook** by dropping food on a device; it takes under two
   seconds, and a tap finishes it at once.
-- **Dough** is made in a bowl: empty two bottles of milk, merge the bottles into a mixing bowl, and drop in flour, milk
+- **Dough** is made in a bowl: tap two bottles of milk to empty them, merge the bottles into a mixing bowl, and drop in flour, milk
   and an egg. The bowl is used up. Bread, cakes, pastry and pizza start from dough.
+- **Cake stands** (level 6) come from merging two bowls. Put the parts of a cheesecake or another fancy cake on one in
+  any order; the stand goes out with the cake.
 - **Coffee** comes in every mix of size, milk, syrup and ice. Espressos merge into doubles and doubles into XLs; a tin of
   decaf brews decaf; the rest goes in in any order. `src/game/coffee.ts` lists them for the recipes and the drawings.
 - **Staged dishes**: cook each part, then put the parts on the chef's counter in any order.

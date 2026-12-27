@@ -1,15 +1,21 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/engine";
 import type { Fx } from "../App";
-import { ITEMS, lowName, RECIPE_FOR, nextInChain } from "../game/content";
+import { ITEMS, lowName, RECIPE_FOR } from "../game/content";
 import type { GameState } from "../game/engine";
-import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, solve, hintFor } from "../game/puzzles";
+import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, solve, hintFor, thawedBy } from "../game/puzzles";
 import type { PuzzleBoard, PuzzleResult } from "../game/puzzles";
 import { Art } from "./Art";
 import { Board } from "./Board";
 import type { BoardHandle } from "./Board";
 import { Panel } from "./Panel";
 import { HowTo, verb } from "./Sheets";
+
+const FROZEN = {
+  match: "Drop a match on it to thaw it.",
+  combine: "Drop what it combines with on it to thaw it.",
+  never: "This one stays frozen. You can finish without it.",
+};
 
 export function PuzzleList({ state, onOpen }: { state: GameState; onOpen: (level: number) => void }) {
   return (
@@ -113,7 +119,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
     || (solved ? `${ITEMS[p.dish].name}!`
       : stuck ? `Nothing left to put together. ${past.length ? "Undo a step or start again" : "Start again to have another go"}.`
       : picked?.ice === 2 ? "Hidden. Thaw a piece beside it to see what it is."
-        : picked?.ice ? `${ITEMS[picked.id].name}, frozen. Drop ${nextInChain(picked.id) ? "a match" : "what it combines with"} on it to thaw it.`
+        : picked?.ice ? `${ITEMS[picked.id].name}, frozen. ${FROZEN[thawedBy(p, picked.id) ?? "never"]}`
           : picked?.hold?.length ? `Has ${picked.hold.map(h => lowName(h)).join(" and ")}. Needs more.`
             : picked ? ITEMS[picked.id].name
               : "Drop a match onto a frozen piece to thaw it. That reveals what's hidden beside it.");

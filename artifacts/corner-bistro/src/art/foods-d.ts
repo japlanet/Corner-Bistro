@@ -1,4 +1,4 @@
-import { INK, p, q, l, e, c, ne, r, nr, at, dots, bowl, mint, strawberry, lobster, lemonSlice, shrimp, scoop, swirl, fry, plate } from "./kit.ts";
+import { INK, p, q, l, e, c, ne, r, nr, at, dots, bowl, mint, strawberry, lobster, lemonSlice, shrimp, scoop, swirl, fry, plate, stand } from "./kit.ts";
 import type { S } from "./kit.ts";
 
 // -- parts shared by the drawings below; each is centred on 0,0 ----------------------
@@ -134,7 +134,7 @@ export default {
     e(32, 46, 30, 14, "#3f6fa5") + e(32, 44.500, 25.500, 10.500, "#f4fafc") + dots([[12, 41], [52, 41], [16, 50], [49, 50], [32, 53]], 2.400, "#cfe5ee") +
     at(lobster("#e2513c", "#a52c20"), 6.500, -1, 0.800, 0) + shrimp(-4, 24, 0.520, -20) + `<g transform="translate(64 0) scale(-1 1)">${shrimp(-4, 24, 0.520, -20)}</g>` + shrimp(9, 32, 0.500, 60) + `<g transform="translate(64 0) scale(-1 1)">${shrimp(9, 32, 0.500, 60)}</g>` + lemonSlice(10, 32, 0.700) + lemonSlice(54, 32, 0.700) + p("M24 48h16c0 7-3 10-8 10s-8-3-8-10z", "#fff") + e(32, 48, 8, 3.200, "#fbcf4a") + herb(20, 41, 0.900) + herb(44, 41, 0.900),
   celebrationcake:
-    e(32, 54, 28, 7.500, "#e8bf5a") + p("M7 37v14c0 9 50 9 50 0V37z", "#fff3dc") + l("M8 49c6 8 42 8 48 0", "#f28a9b", 3.600) + e(32, 37, 25, 8.500, "#fffaf0") +
+    stand(54) + p("M7 37v14c0 9 50 9 50 0V37z", "#fff3dc") + l("M8 49c6 8 42 8 48 0", "#f28a9b", 3.600) + e(32, 37, 25, 8.500, "#fffaf0") +
     p("M17 21v15c0 6 30 6 30 0V21z", "#f7b4bf") + p("M16 21c0 5 1 9 3 9s2-3 3.500-3 1.500 6 4 6 2-5 4.500-5 2 6 4.500 6 2-6 4-6 1.500 4 3.500 4 5-4 5-11z", "#74402a") + e(32, 20, 16, 5.500, "#8a4f34") +
     candle(24, 9, "#5aa7c6") + candle(32, 9, "#fff3dc") + candle(40, 9, "#6fae4b") + [[2, 27], [14, 31], [40, 27]].map(([x, y]) => at(strawberry, x, y, 0.260)).join("") + at(strawberry, 32, 32, 0.260) +
     [[25, 41, "#4f2819"], [53, 41, "#a5633c"], [38, 42, "#8a4f34"]].map(([x, y, f]) => (x === 38 ? "" : e(x as number, y as number, 4, 3.200, f as S) + l(`M${(x as number) - 2} ${(y as number) - 1}l4 1`, "#f3e3c8", 1.200))).join(""),

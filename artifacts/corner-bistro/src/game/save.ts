@@ -1,6 +1,6 @@
 import { DEVICES, FAVOURITES, GENS, ITEMS, deviceMatches, isVessel, unlockLevel } from "./content.ts";
 import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, fillOrders, finishCooking, isKnown, menuFor, nearestEmpty } from "./engine.ts";
-import { PUZZLES } from "./puzzles.ts";
+import { PUZZLES, layOut } from "./puzzles.ts";
 import { CLUES, fitsAll } from "./riddles.ts";
 import type { GameState, Piece } from "./engine.ts";
 
@@ -8,6 +8,8 @@ export const SAVE_KEY = "corner-bistro-save";
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
 
+/** The equipment on a puzzle board: if that changed, so did the puzzle. */
+const gearOf = (b: (Piece | null)[]): string => b.flatMap(c => (c && ITEMS[c.id]?.kind === "device" ? [c.id] : [])).sort().join();
 const isWay = (via: string) => via === "hand" || ITEMS[via]?.kind === "device";
 /** Only text naming things this version knows. */
 const knownIds = (list: unknown): string[] => (Array.isArray(list) ? list.filter(i => ITEMS[i]) : []);
@@ -54,7 +56,7 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
       Object.entries(s.puzzles ?? {}).flatMap(([level, x]) => {
         const p = PUZZLES.find(q => q.level === Number(level));
         if (!p) return [];
-        const suits = (b: unknown): boolean => Array.isArray(b) && b.length === p.cells.length && b.every((c: Piece | null) => !c || (ITEMS[c.id] && (c.hold ?? []).every(h => ITEMS[h])));
+        const suits = (b: unknown): boolean => Array.isArray(b) && b.length === p.cells.length && gearOf(b as (Piece | null)[]) === gearOf(layOut(p)) && b.every((c: Piece | null) => !c || (ITEMS[c.id] && (c.hold ?? []).every(h => ITEMS[h])));
         const past = Array.isArray(x?.past) && x.past.every(suits) ? x.past : [];
         return [[level, { ...(x?.done ? { done: true } : {}), ...(suits(x?.board) ? { board: x.board, past } : {}) }]];
       }),

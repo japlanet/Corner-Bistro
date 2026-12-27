@@ -64,6 +64,11 @@ export default {
   milk1: milkFull,
   glass1: milkEmpty,
   glass2: mixingBowl,
+  // Seen from a little above, wide plate, waisted foot: nothing like the bowl even when small.
+  glass3:
+    p("M28 30h8c0 12 2 19 13 23 0 8-34 8-34 0 11-4 13-11 13-23z", GLASS_DEEP) + q("M29.500 34c0 10-3 16-10 20 2 1.500 6 2 9 2 2-6 4-14 4-22z", GLASS_PALE, 0.85) + ne(32, 54.500, 13, 2.600, GLASS_PALE, 0.7)
+    + p("M2 22c0 5 0 7 2 8 6 8 50 8 56 0 2-1 2-3 2-8z", GLASS) + e(32, 21, 30, 10.500, "#bdeae6") + ne(32, 21, 25, 7.800, "#8fcccc") + ne(32, 21.800, 24, 6.900, "#d5f1ee")
+    + l("M8 20c4-5 13-7.500 22-7.800", "#fff", 2.200) + l("M40 24.500c5-.5 9-1.500 12-3", "#fff", 2, 0.9) + l("M7 31c3 2.500 8 4 14 4.800", "#fff", 1.800, 0.8),
   egg3: eggBox,
 
   "g-coffee":
