@@ -166,7 +166,7 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
   const dragFrom = dragging === null ? -1 : state.board.findIndex(p => p?.uid === dragging);
   // Mark only as many as are needed.
   const dots = new Set<number>();
-  for (const [id, n] of needed ?? []) for (const p of state.board.filter(p => p?.id === id).slice(0, n)) dots.add(p!.uid);
+  for (const [id, n] of needed ?? []) for (const p of state.board.filter(p => p?.id === id && !p.hold?.length).slice(0, n)) dots.add(p!.uid);
   return (
     <div className="board-wrap" ref={wrap}>
       <div

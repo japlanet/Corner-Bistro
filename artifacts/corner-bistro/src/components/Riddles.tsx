@@ -46,7 +46,7 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
         {craving}
         <h3>You're making</h3>
         <button className="heading" onClick={() => onItem(chosen)}><Art id={chosen} /><b>{ITEMS[chosen].name}</b>{have[chosen] ? <em>Ready</em> : null}</button>
-        {!have[chosen] && <HowTo id={chosen} have={have} spare={larder(state)} onItem={onItem} />}
+        {!have[chosen] && <HowTo id={chosen} have={larder(state)} spare={larder(state)} onItem={onItem} />}
         <Fetch state={state} order={order} onFetch={onFetch} />
         <button className="wide" onClick={() => onChoose(null)}>Choose something else</button>
         {swap}
@@ -57,8 +57,9 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
   const via = (id: string) => RECIPE_FOR[id]?.via ?? "chain";
   const shelves = [
     { key: "ready", label: "Ready now", ids: menu.filter(i => have[i]) },
-    ...DEVICES.map(d => ({ key: d.id, label: "", ids: menu.filter(i => via(i) === d.id) })),
-    { key: "hand", label: "By hand", ids: menu.filter(i => via(i) === "hand") },
+    { key: "coffee", label: "Coffee", ids: menu.filter(i => ITEMS[i].shelf) },
+    ...DEVICES.map(d => ({ key: d.id, label: "", ids: menu.filter(i => !ITEMS[i].shelf && via(i) === d.id) })),
+    { key: "hand", label: "By hand", ids: menu.filter(i => !ITEMS[i].shelf && via(i) === "hand") },
     { key: "chain", label: "Merged", ids: menu.filter(i => via(i) === "chain") },
   ].filter(x => x.ids.length);
   const shown = shelves.find(x => x.key === shelf)?.ids ?? [...menu].sort((a, b) => Number(!!have[b]) - Number(!!have[a]));

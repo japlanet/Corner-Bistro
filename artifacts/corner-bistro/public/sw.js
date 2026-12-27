@@ -1,9 +1,11 @@
 /*
  * Corner Bistro service worker: keeps the game playable with no network.
  *
- * - On install it saves the page and everything the page needs: the built
+ * - On install it saves the page and what the page cannot start without: the built
  *   scripts and styles (read out of index.html), the fonts (read out of the
- *   styles), the pictures (art/list.json), the icons and the manifest. So one visit is enough to play offline.
+ *   styles), the icons and the manifest. That takes a moment, so even a short first visit can be opened offline.
+ * - The pictures (art/list.json, about 7 MB) follow in the background when the page asks for them. Each carries its own
+ *   version, so an update only downloads the ones that changed, and until a new one arrives the old one is shown.
  * - The page itself is fetched network-first, so a new deploy shows up on the
  *   next launch when online. The cached copy is used when offline, when the
  *   server answers with an error, or when the network has not answered within
@@ -14,14 +16,16 @@
  *   prefix, so installing or updating it never wipes another game's offline copy.
  */
 const PREFIX = "corner-bistro-";
-/** Stamped by tools/render-art.mjs, so new pictures bring a new cache. */
-const ART = "0175a3dd63";
-const CACHE = PREFIX + "v2-" + ART;
+/** Stamped by tools/render-art.mjs, so that new pictures count as a new worker. */
+const ART = "463f9c27b2";
+const CACHE = PREFIX + "v3";
 /** Go by address alone: a server's Vary header must not hide a saved file. */
 const SAME = { ignoreVary: true };
 const SCOPE = new URL(self.registration.scope).pathname;
 /** How long the page waits for the network before opening the saved copy. */
 const NETWORK_WAIT_MS = 3000;
+/** How long a changed picture may take before the old one is shown instead. */
+const PICTURE_WAIT_MS = 2000;
 const EXTRAS = ["manifest.webmanifest", "favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 function sameOriginUrls(text, base, pattern) {
@@ -54,13 +58,8 @@ async function precache() {
       for (const u of sameOriginUrls(css, href, CSS_REFS)) if (u.endsWith(".woff2")) urls.add(u);
     } catch {}
   }
-  // The pictures: named in a list, and requested with the same version the game uses.
-  try {
-    const names = await (await fetch(new URL("art/list.json", shell), { cache: "no-cache" })).json();
-    for (const name of names) urls.add(new URL(`art/${name}.webp?v=${ART}`, shell).href);
-  } catch {}
   // The game cannot start without its scripts and styles: if one is missing, give up and try again next visit.
-  // Pictures and fonts go one by one, so a miss does not stop the rest. The page goes in last, once all it needs is there.
+  // Fonts and icons go one by one, so a miss does not stop the rest. The page goes in last, once all it needs is there.
   await Promise.all([...urls].map(u => cache.add(u).catch(e => { if (VITAL.test(u)) throw e; })));
   await cache.put(shell, page);
 }
@@ -70,12 +69,42 @@ self.addEventListener("install", event => {
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(self.clients.claim());
+});
+
+/** What is on screen from the start comes first. */
+const FIRST = /^(scene|face-|g-|d-|coin|bin|storage)/;
+let filling = null;
+/** Save every picture that is not saved yet. Can be cut short at any time: the next visit carries on from there. */
+async function savePictures() {
+  const cache = await caches.open(CACHE);
+  const base = new URL("art/", new URL(SCOPE, self.location.origin)).href;
+  const list = await (await fetch(base + "list.json", { cache: "no-cache" })).json();
+  const want = Object.entries(list).sort(([a], [b]) => FIRST.test(b) - FIRST.test(a)).map(([id, v]) => `${base}${id}.webp?v=${v}`);
+  const have = new Set((await cache.keys()).map(r => r.url));
+  const queue = want.filter(u => !have.has(u));
+  let missed = 0;
+  const work = async () => {
+    for (let u = queue.shift(); u; u = queue.shift()) {
+      try {
+        const old = await caches.match(u, SAME);
+        await (old ? cache.put(u, old) : cache.add(u));
+      } catch { missed++; }
+    }
+  };
+  // Two at a time, so that what is on screen does not have to wait for it.
+  await Promise.all([work(), work()]);
+  if (missed) return;
+  // Only now is nothing older needed any more.
+  const live = new Set(want);
+  for (const r of await cache.keys()) if (r.url.startsWith(base) && r.url.includes(".webp") && !live.has(r.url)) await cache.delete(r);
+  for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== CACHE) await caches.delete(k);
+}
+
+self.addEventListener("message", event => {
+  if (event.data !== "save-pictures") return;
+  filling ??= savePictures().catch(() => undefined).finally(() => { filling = null; });
+  event.waitUntil(filling);
 });
 
 /** Drop built assets that the newest page no longer uses. */
@@ -121,6 +150,24 @@ async function cacheFirst(request) {
   return fresh;
 }
 
+/** A picture: the right version if there is one, or an older one when the network is slow or gone. */
+async function picture(event) {
+  const { request } = event;
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(request, SAME);
+  if (saved) return saved;
+  const network = fetch(request).then(async fresh => {
+    if (fresh.ok) await cache.put(request, fresh.clone());
+    return fresh;
+  });
+  event.waitUntil(network.catch(() => undefined));
+  const old = await caches.match(request, { ignoreVary: true, ignoreSearch: true });
+  if (!old) return network;
+  const timeout = new Promise(resolve => setTimeout(resolve, PICTURE_WAIT_MS, null));
+  const first = await Promise.race([network, timeout]).catch(() => null);
+  return first && first.ok ? first : old;
+}
+
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request, SAME);
@@ -143,8 +190,10 @@ self.addEventListener("fetch", event => {
 
   if (request.mode === "navigate") {
     event.respondWith(page(event));
-  } else if (url.pathname.startsWith(SCOPE + "assets/") || url.pathname.startsWith(SCOPE + "art/")) {
+  } else if (url.pathname.startsWith(SCOPE + "assets/")) {
     event.respondWith(cacheFirst(request));
+  } else if (url.pathname.startsWith(SCOPE + "art/") && url.pathname.endsWith(".webp")) {
+    event.respondWith(picture(event));
   } else {
     event.respondWith(staleWhileRevalidate(request));
   }

@@ -12,7 +12,7 @@ import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..");
-const { CHAINS, ITEMS, PUZZLE_DISHES, RECIPE_FOR } = await import(path.join(ROOT, "src/game/content.ts"));
+const { CHAINS, ITEMS, PUZZLE_DISHES, RECIPE_FOR, isVessel, partsFor } = await import(path.join(ROOT, "src/game/content.ts"));
 const { layOut, luck, solve } = await import(path.join(ROOT, "src/game/puzzles.ts"));
 
 let seed = 20261226;
@@ -41,15 +41,16 @@ function candidate(level) {
   const devices = new Set();
   let time = 1000;
   while (loose.length + frozen.length < size) {
-    const open = loose.filter(id => RECIPE_FOR[id] || ITEMS[id].tier > 1);
+    const open = loose.filter(id => (RECIPE_FOR[id] && !ITEMS[id].tool) || ITEMS[id].tier > 1);
     if (!open.length) break;
     // The dish first, then its parts, then the raw ingredients.
     const id = loose.includes(dish) ? dish : any(open);
     loose.splice(loose.indexOf(id), 1);
     time--;
     const r = RECIPE_FOR[id];
-    const parts = r ? [...r.inputs] : Array(2).fill(CHAINS[ITEMS[id].chain].items[ITEMS[id].tier - 2]);
-    if (r && r.via !== "hand") devices.add(r.via);
+    const parts = r ? [...partsFor(r)] : Array(2).fill(CHAINS[ITEMS[id].chain].items[ITEMS[id].tier - 2]);
+    if (r && isVessel(r.via)) { /* The bowl is one of the parts. */ }
+    else if (r && r.via !== "hand") devices.add(r.via);
     else if (rng() < 0.62) frozen.push({ id: parts.splice(Math.floor(rng() * 2), 1)[0], time });
     loose.push(...parts);
   }

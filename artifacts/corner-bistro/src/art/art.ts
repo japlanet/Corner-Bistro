@@ -7,6 +7,13 @@ import foodsC from "./foods-c.ts";
 import foodsD from "./foods-d.ts";
 import foodsE from "./foods-e.ts";
 import foodsF from "./foods-f.ts";
+import foodsG from "./foods-g.ts";
+import foodsH from "./foods-h.ts";
+import foodsI from "./foods-i.ts";
+import foodsJ from "./foods-j.ts";
+import foodsK from "./foods-k.ts";
+import foodsL from "./foods-l.ts";
+import drinks from "./drinks.ts";
 
 const ART: Record<string, S> = {
   // -- coffee and tea --
@@ -28,8 +35,8 @@ const ART: Record<string, S> = {
   // -- pantry --
   flour1: l("M32 60V24", "#b98329", 3.4) + [[0, 44], [0, 34], [0, 24]].map(([, y]) => p(`M32 ${y}c-12-1-14-9-13-14 8 1 13 6 13 14zM32 ${y}c12-1 14-9 13-14-8 1-13 6-13 14z`, "#f2c14d")).join("") + p("M32 20c-6-6-4-13 0-17 4 4 6 11 0 17z", "#f2c14d"),
   flour2: p("M14 14h36l3 10-2 34H13l-2-34z", "#fbf3e2") + p("M14 14l4-6h28l4 6z", "#e9d8b8") + nr(16, 28, 32, 18, 3, "#7fb2b5") + at(l("M32 60V24", "#fff", 5) + q("M32 44c-12-1-14-9-13-14 8 1 13 6 13 14zM32 44c12-1 14-9 13-14-8 1-13 6-13 14zM32 28c-6-6-4-13 0-17 4 4 6 11 0 17z", "#fff"), 21, 25.500, 0.34) + ne(48, 57, 9, 3, "#fff"),
-  flour3: dough("#f6e3bd"),
-  flour4: p("M6 46l10-18h42l-8 18z", "#f6d898") + p("M6 46h44v8H6z", "#eec47a") + p("M50 46l8-18v8l-8 18z", "#d9a657") + l("M7 50h42", "#c08c40", 1.8) + p("M14 28c0-9 12-9 12 0s-12 9-12 0z", "#f9e6bb") + l("M20 28c0-3 3-3 3 0", "#c08c40", 2) + p("M20 19h32c5 0 5 11 0 11H20c6-2 6-9 0-11z", "#f9e6bb"),
+  dough: dough("#f6e3bd"),
+  pastry: p("M6 46l10-18h42l-8 18z", "#f6d898") + p("M6 46h44v8H6z", "#eec47a") + p("M50 46l8-18v8l-8 18z", "#d9a657") + l("M7 50h42", "#c08c40", 1.8) + p("M14 28c0-9 12-9 12 0s-12 9-12 0z", "#f9e6bb") + l("M20 28c0-3 3-3 3 0", "#c08c40", 2) + p("M20 19h32c5 0 5 11 0 11H20c6-2 6-9 0-11z", "#f9e6bb"),
   sweet1: p("M12 24l20-8 20 8-20 9z", "#fff") + p("M12 24l20 9v23l-20-9z", "#eef3f4") + p("M52 24l-20 9v23l20-9z", "#d7e2e5") + dots([[19, 34], [26, 44], [40, 42], [46, 34], [32, 24]], 1.3, "#b9cbd0"),
   sweet2: at(p("M12 24l20-8 20 8-20 9z", "#fff") + p("M12 24l20 9v23l-20-9z", "#eef3f4") + p("M52 24l-20 9v23l20-9z", "#d7e2e5"), 13, 0, 0.36) + at(p("M12 24l20-8 20 8-20 9z", "#fff") + p("M12 24l20 9v23l-20-9z", "#eef3f4") + p("M52 24l-20 9v23l20-9z", "#d7e2e5"), 29, 3, 0.36) + bowl("#fff", at(p("M12 24l20-8 20 8-20 9z", "#fff") + p("M12 24l20 9v23l-20-9z", "#eef3f4") + p("M52 24l-20 9v23l20-9z", "#d7e2e5"), 22, 10, 0.36), "#f3c9c4"),
   sweet3: p("M24 6h16v8l6 8c3 5 3 28 0 34H18c-3-6-3-29 0-34l6-8z", "#b5611f") + r(23, 4, 18, 7, 2, "#d2504a") + nr(18, 32, 28, 15, 2, "#f9e6bb") + q("M30 35c-7 4-7 8 2 9 9-1 9-5 2-9z", "#d2504a") + q("M21 24l4-6v36h-4z", "#fff", 0.3) + p("M44 18c8 0 8 10 1 10", "none"),
@@ -37,14 +44,12 @@ const ART: Record<string, S> = {
   sweet5: p("M6 34h52v18H6z", "#d2504a") + p("M6 34L14 22h36l8 12z", "#fbe3d0") + [[18, 29], [28, 28], [38, 28], [47, 29]].map(([x, y], i) => e(x, y, 5, 4, ["#74402a", "#f3e3c8", "#4f2819", "#a5633c"][i])).join("") + p("M6 34L14 8h36l8 12-8 2H14z", "#e2706a", 'opacity="0"') + l("M32 34v18", "#fbc63f", 5) + p("M32 40c-4-8-12-6-12-2s8 5 12 2c4 3 12 2 12-2s-8-6-12 2z", "#fbc63f"),
 
   // -- dairy and eggs --
-  milk1: glass("#fffdf6"),
   milk2: p("M44 24c14-3 14 20 0 20", "none", 'stroke-width="4"') + p("M16 14l-6-5h34v5c0 8 5 14 5 26 0 14-6 17-18 17s-18-3-18-17c0-12 3-18 3-26z", "#d3e8ee") + q("M15.500 25c4-2 27-2 31.500 0 2 6 2 10 2 15 0 14-6 16-17.500 16s-17-2-17-16c0-6 0-9 1-15z", "#fffdf4") + l("M15.500 25c8 2.500 23 2.500 31.500 0", "#d9caa8", 1.800) + l("M16 14c8 3 20 3 28 0", "#a9c3cc", 2),
   milk3: butter,
   milk4: cheeseWedge,
   milk5: p("M6 28v14c0 16 52 16 52 0V28z", "#eeb032") + e(32, 28, 26, 13, "#fddb74") + p("M32 28L56 22c4 6 2 11-4 14z", "#fff2bf") + p("M32 28l20 8v14l-20-9z", "#fbc63f") + ne(20, 26, 4, 2, "#e0a530") + ne(30, 20, 3, 1.600, "#e0a530") + ne(43, 40, 2.400, 2.400, "#dd9b25") + ne(16, 42, 3, 3, "#c98a1c"),
   egg1,
   egg2: at(egg1, 0, 6, 0.7, -14) + at(egg1, 21, 12, 0.7, 14),
-  egg3: at(egg1, 6, 4, 0.46, -14) + at(egg1, 28, 4, 0.46, 14) + at(egg1, 17, 0, 0.5) + bowl("#e7d3b0", at(egg1, 11, 14, 0.42, -60) + at(egg1, 26, 14, 0.42, 50)),
   egg4: l("M10 34C10 2 54 2 54 34", INK, 6.500) + l("M10 34C10 2 54 2 54 34", "#c98d4e", 3) + at(egg1, 6, 16, 0.44, -14) + at(egg1, 30, 16, 0.44, 14) + at(egg1, 18, 12, 0.46) + basket(),
 
   // -- vegetables --
@@ -162,7 +167,6 @@ const ART: Record<string, S> = {
   vanilla: coupe(scoop(23, 32, 12, "#fff3cd") + scoop(41, 32, 12, "#fff3cd") + scoop(32, 22, 12, "#fff8df")),
   chocice: coupe(scoop(23, 32, 12, "#74402a") + scoop(41, 32, 12, "#74402a") + scoop(32, 22, 12, "#8a5233") + r(40, 2, 5, 18, 1.500, "#dba35c", 'transform="rotate(18 42 11)"')),
   sorbet: coupe(scoop(23, 32, 12, "#ef6b80") + scoop(41, 32, 12, "#ef6b80") + scoop(32, 22, 12, "#f48a9b") + mint(36, 12)),
-  icedcoffee: glass("#a86a3e", ice(23, 24, 12) + ice(34, 30, -14) + ice(25, 40, 6) + q("M18.400 22h27.200l-.3 4H18.700z", "#f0d3ae"), "#54291a"),
   icedtea: glass("#d98a35", ice(24, 27, 10) + ice(33, 38, -12) + lemonSlice(46, 15, 0.950) + mint(24, 20), "#d2504a"),
   sundae: coupe(scoop(21, 32, 11, "#fff3cd") + scoop(43, 32, 11, "#fff3cd") + swirl(32, 22, 1.150) + l("M20 24c4 5 6-2 12 1s8-3 12 1", "#74402a", 3) + c(33, 7, 4.500, "#c9283b")),
   bananasplit: at(banana, 2, 8, 0.900, -4) + scoop(20, 34, 9.500, "#fff3cd") + scoop(34, 31, 9.500, "#8a5233") + scoop(47, 34, 9, "#f48a9b") + p("M3 38h58c-4 12-14 15-29 15S7 50 3 38z", "#cfe7ea") + q("M9 42c3 4 8 7 14 8-7 0-13-3-16-8z", "#fff", 0.800) + swirl(33, 17, 0.600) + c(34, 6, 3.400, "#c9283b"),
@@ -225,7 +229,7 @@ const ART: Record<string, S> = {
   ...foodsC,
   ...foodsD,
   ...foodsE,
-  ...foodsF,
+  ...foodsF, ...foodsG, ...foodsH, ...foodsI, ...foodsJ, ...foodsK, ...foodsL, ...drinks,
 };
 /** A cooked prawn, for use inside other pictures. */
 function ART_PRAWN(f: S): S {
@@ -235,11 +239,8 @@ function ART_PRAWN(f: S): S {
 // -- generators: open crates, carts and cabinets in bistro teal ---------------
 const TEAL = "#2f6f73";
 Object.assign(ART, {
-  "g-coffee": l("M10 26V14M54 26V14", INK, 4) + p("M4 16C6 6 58 6 60 16c0 5-6 5-8 1-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 4-8 4-8-1z", "#d2504a") + q("M14 9c-2 3-2 6-2 8 2 5 8 5 10 0 0-4 1-6 2-9zM42 8c1 3 0 6 0 9 2 5 8 5 10 0 0-3-1-5-2-7z", "#fff6e2", 0.900) + p("M6 30h52v20H6z", TEAL) + nr(10, 34, 44, 12, 2, "#4f8f95") + at(bean, 24, 32, 0.260) + c(17, 53, 6, "#8a5233") + c(47, 53, 6, "#8a5233") + ne(17, 53, 2, 2, "#fbcf3e") + ne(47, 53, 2, 2, "#fbcf3e") + p("M14 22h12v8H14z", "#fff") + p("M36 20h12v10H36z", "#8a5233"),
   "g-pantry": r(7, 4, 50, 56, 4, TEAL) + nr(11, 8, 42, 48, 2, "#f4ead9") + l("M11 31h42", TEAL, 4) + at(p("M14 14h36l3 10-2 34H13l-2-34z", "#fff") + nr(16, 28, 32, 18, 3, "#7fb2b5"), 12, 11, 0.320) + at(chocBar(), 32, 10, 0.330) + p("M15 42h12v12H15zM15 42l2-4h8l2 4", "#fbcf5a") + p("M34 40h14v14H34z", "#f3c9c4") + r(33, 36, 16, 5, 1.500, "#d2504a"),
-  "g-dairy": r(9, 3, 46, 57, 6, "#e9f3f4") + r(14, 8, 36, 28, 3, "#9cc7cb") + l("M14 40h36", "#b9cbd0", 2.400) + p("M19 16h8l1 5v12H18V21z", "#fff") + at(egg1, 30, 13, 0.260) + at(egg1, 38, 14, 0.260) + at(cheeseWedge, 32, 20, 0.220) + r(14, 43, 36, 12, 3, TEAL) + l("M26 49h12", "#fff", 3),
   "g-veg": leaf(2, 0, 0.560, -30) + at(tomato, 32, 6, 0.440) + leaf(12, -2, 0.560, 0, "#8cc65c") + at(at(p("M20 24c4-6 20-6 24 0 3 12-6 30-12 36-6-6-15-24-12-36z", "#f0852d"), 0, 0), 22, 8, 0.440, 200) + p("M5 30h54v26H5z", "#c98d4e") + l("M5 38.500h54M5 47h54", "#8a5a2b", 2.200) + nr(8, 31, 5, 24, 0, "#a86f35") + nr(51, 31, 5, 24, 0, "#a86f35") + r(22, 36, 20, 13, 2, TEAL) + q("M32 46c-6-3-6-7 0-8 6 1 6 5 0 8z", "#8cc65c") + l("M5 30h54v26H5z"),
-  "g-meat": p("M4 24C8 10 56 10 60 24z", "#d9eef0") + r(4, 24, 56, 32, 4, TEAL) + nr(8, 28, 48, 14, 2, "#eaf7f8") + at(bacon, 8, 26, 0.300) + at(fishShape("#f58a63", "#fdd3bd"), 33, 25, 0.340) + dots([[12, 40], [22, 41], [31, 40], [42, 41], [52, 40]], 2.400, "#fff") + l("M14 49h36", "#7fb2b5", 3) + l("M12 22c4-5 12-7 18-7", "#fff", 3),
   "g-fruit": l("M9 28V14M55 28V14", INK, 4) + p("M4 16l6-11h44l6 11c-2 6-9 6-11 0-2 6-9 6-11 0-2 6-10 6-12 0-2 6-9 6-11 0-2 6-9 6-11 0z", "#5ea145") + q("M15 16l3-10h9l-1 10c-2 5-9 5-11 0zM38 16L37 6h9l3 10c-2 5-9 5-11 0z", "#fff6e2", 0.900) + at(cornCob(), 4, 20, 0.340, -30) + at(strawberry, 24, 22, 0.260) + at(lemonShape, 38, 22, 0.300) + p("M5 38h54l-4 19H9z", "#c98d4e") + l("M7 47h50", "#8a5a2b", 2.200) + l("M23 38v19M41 38v19", "#8a5a2b", 2.200),
 
   // -- devices: steel and copper --

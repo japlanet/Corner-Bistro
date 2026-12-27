@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/engine";
 import type { Fx } from "../App";
-import { DEVICES, ITEMS, RECIPE_FOR, nextInChain } from "../game/content";
+import { ITEMS, lowName, RECIPE_FOR, nextInChain } from "../game/content";
 import type { GameState } from "../game/engine";
 import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, solve, hintFor } from "../game/puzzles";
 import type { PuzzleBoard, PuzzleResult } from "../game/puzzles";
@@ -9,7 +9,7 @@ import { Art } from "./Art";
 import { Board } from "./Board";
 import type { BoardHandle } from "./Board";
 import { Panel } from "./Panel";
-import { HowTo } from "./Sheets";
+import { HowTo, verb } from "./Sheets";
 
 export function PuzzleList({ state, onOpen }: { state: GameState; onOpen: (level: number) => void }) {
   return (
@@ -114,7 +114,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
       : stuck ? `Nothing left to put together. ${past.length ? "Undo a step or start again" : "Start again to have another go"}.`
       : picked?.ice === 2 ? "Hidden. Thaw a piece beside it to see what it is."
         : picked?.ice ? `${ITEMS[picked.id].name}, frozen. Drop ${nextInChain(picked.id) ? "a match" : "what it combines with"} on it to thaw it.`
-          : picked?.hold?.length ? `Has ${picked.hold.map(h => ITEMS[h].name.toLowerCase()).join(" and ")}. Needs more.`
+          : picked?.hold?.length ? `Has ${picked.hold.map(h => lowName(h)).join(" and ")}. Needs more.`
             : picked ? ITEMS[picked.id].name
               : "Drop a match onto a frozen piece to thaw it. That reveals what's hidden beside it.");
 
@@ -122,9 +122,9 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
     <div className="puzzle-screen" role="dialog" aria-modal="true" aria-label={`Puzzle for ${ITEMS[p.dish].name}`}>
       <header className="puzzle-top">
         <h2>Level {level} puzzle<button className="close" onClick={onClose} aria-label="Close">✕</button></h2>
-        <button className="goal" onClick={() => { audio.playTick(); setLook(p.dish); }} aria-label={`How to make ${ITEMS[p.dish].name}`}>
+        <button className={"goal n" + recipe.inputs.length} onClick={() => { audio.playTick(); setLook(p.dish); }} aria-label={`How to make ${ITEMS[p.dish].name}`}>
           {recipe.inputs.map((i, n) => <span key={i}>{n > 0 && <b>+</b>}<Art id={i} /></span>)}
-          <span className="how">{recipe.via === "hand" ? <small>Combine</small> : <><Art id={recipe.via} /><small>{DEVICES.find(d => d.id === recipe.via)!.verb}</small></>}<b>→</b></span>
+          <span className="how">{recipe.via === "hand" ? <small>Combine</small> : <><Art id={recipe.via} /><small>{verb(recipe.via)}</small></>}<b>→</b></span>
           <span className="prize"><Art id={p.dish} /></span>
         </button>
         <p className="named">{ITEMS[p.dish].name}<small>Tap the recipe to see every step</small></p>
@@ -166,15 +166,15 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
               const full = takeOut === undefined ? null : board[takeOut];
               if (full) {
                 setSelected(full.uid);
-                setNote(`First take the ${full.hold!.map(h => ITEMS[h].name.toLowerCase()).join(" and ")} out of the ${ITEMS[full.id].name.toLowerCase()}.`);
-              } else setNote(`Next: ${ITEMS[answer[0].out].name.toLowerCase()}, from the pieces that wiggle.`);
+                setNote(`First take the ${full.hold!.map(h => lowName(h)).join(" and ")} out of the ${lowName(full.id)}.`);
+              } else setNote(`Next: ${lowName(answer[0].out)}, from the pieces that wiggle.`);
             }
           }}>Free hint</button>
         </div>
       </footer>
       {look && (
         <Panel title={<><span className="big"><Art id={look} /></span>{ITEMS[look].name}</>} onClose={() => setLook(look === p.dish ? null : p.dish)}>
-          {ITEMS[look].kind === "food" ? <HowTo id={look} have={{}} onItem={setLook} /> : <p className="note">Gives these ingredients in your own kitchen. In a puzzle, everything you need is already on the board.</p>}
+          {ITEMS[look].kind === "food" ? <HowTo id={look} have={{}} puzzle onItem={setLook} /> : <p className="note">Gives these ingredients in your own kitchen. In a puzzle, everything you need is already on the board.</p>}
         </Panel>
       )}
       {won !== null && (

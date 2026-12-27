@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, handRecipe, newAt, unlockLevel, usedIn } from "./content.ts";
+import { CHAINS, DEVICES, FAVOURITES, FOODS, GENS, ITEMS, MAX_UNLOCK, NAMES, RECIPES, RECIPE_FOR, effort, handRecipe, isVessel, newAt, unlockLevel, usedIn } from "./content.ts";
 import * as E from "./engine.ts";
 import type { GameState, Result } from "./engine.ts";
 import { check, seeded } from "./testing.ts";
 import { parseSave } from "./save.ts";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ART_IDS } from "../art/art.ts";
 import * as P from "./puzzles.ts";
@@ -13,15 +14,20 @@ import { CLUES, FEEL, MOST_ANSWERS, factsOf, fits, fitsAll, isDish, writeRiddle 
 import { PEOPLE_COUNT } from "../art/people.ts";
 import { ART_VERSION } from "../art/version.ts";
 
+/** Everything that goes into some food, down to what stalls and devices give. */
+const raw = (ids: string[]): string[] => ids.flatMap(i => (RECIPE_FOR[i]?.via === "hand" ? raw(RECIPE_FOR[i].inputs) : [i])).sort();
+
 test("every recipe is well formed", () => {
   const seen = new Set<string>();
   for (const r of RECIPES) {
-    assert.ok(!seen.has(r.out), `two recipes for ${r.out}`);
+    assert.equal(seen.has(r.out), !!r.alt, `a second recipe for ${r.out} must be marked`);
     seen.add(r.out);
-    assert.ok(r.via === "hand" || DEVICES.some(d => d.id === r.via), r.via);
+    assert.ok(r.via === "hand" || r.via === "empty" || isVessel(r.via) || DEVICES.some(d => d.id === r.via), r.via);
     for (const i of r.inputs) assert.equal(ITEMS[i]?.kind, "food", `${r.out} needs ${i}`);
-    assert.equal(new Set(r.inputs).size, r.inputs.length);
     if (r.via === "hand") assert.equal(r.inputs.length, 2);
+    else assert.equal(new Set(r.inputs).size, r.inputs.length);
+    // Two ways to one drink end up with the same things in it.
+    if (r.alt) assert.deepEqual(raw(r.inputs), raw(RECIPE_FOR[r.out].inputs), r.out);
   }
 });
 
@@ -29,16 +35,23 @@ test("no two recipes can be confused", () => {
   for (const a of RECIPES)
     for (const b of RECIPES) {
       if (a === b || a.via !== b.via) continue;
-      assert.ok(!a.inputs.every(i => b.inputs.includes(i)), `${a.out} would start before ${b.out} is complete`);
+      const same = a.via === "hand" ? [...a.inputs].sort().join() === [...b.inputs].sort().join() : a.inputs.every(i => b.inputs.includes(i));
+      assert.ok(!same, `${a.out} would start before ${b.out} is complete`);
     }
 });
 
 test("everything has a drawing that has been painted", () => {
   const pub = new URL("../../public/", import.meta.url);
-  const list: string[] = JSON.parse(readFileSync(new URL("art/list.json", pub), "utf8"));
+  const versions: Record<string, string> = JSON.parse(readFileSync(new URL("art/list.json", pub), "utf8"));
+  const list = Object.keys(versions);
   for (const id of Object.keys(ITEMS)) assert.ok(ART_IDS.includes(id), `no drawing for ${id}`);
   for (const id of [...ART_IDS, "scene"]) assert.ok(list.includes(id), `run tools/render-art.mjs: ${id} is not painted`);
-  for (const id of list) assert.ok(readFileSync(new URL(`art/${id}.webp`, pub)).length > 300, id);
+  for (const id of list) {
+    const file = readFileSync(new URL(`art/${id}.webp`, pub));
+    assert.ok(file.length > 300, id);
+    // Pictures from before each had its own version share this one.
+    if (versions[id] !== "0175a3dd63") assert.equal(createHash("sha256").update(file).digest("hex").slice(0, 8), versions[id], `${id}: list.json has another version`);
+  }
   assert.equal(PEOPLE_COUNT, E.PEOPLE);
   assert.ok(readFileSync(new URL("sw.js", pub), "utf8").includes(`const ART = "${ART_VERSION}"`));
 });
@@ -119,6 +132,124 @@ test("what the orders need: counted once, seen inside devices, never merged away
   s.orders = [order("espresso")];
   put(5, "bean3");
   assert.deepEqual([E.advise(s)!.kind, E.advise(s)!.id], ["insert", "espresso"]);
+});
+
+test("coffee: sizes by merging, and milk, syrup and ice in any order", () => {
+  let s = E.newGame(seeded(1));
+  s.level = 20;
+  s = { ...s, board: s.board.map(() => null) };
+  const put = (at: number, id: string) => (s.board[at] = { uid: s.nextUid++, id });
+  const orders = [["milk1", "syr2", "ice2"], ["ice2", "milk1", "syr2"], ["syr2", "ice2", "milk1"], ["syr2", "milk1", "ice2"], ["ice2", "syr2", "milk1"], ["milk1", "ice2", "syr2"]];
+  for (const [base, name] of [["espresso", "Iced caramel latte"], ["decaf", "Iced decaf caramel latte"], ["xlcoffee", "XL iced caramel latte"]])
+    for (const extras of orders) {
+      put(0, base);
+      for (const x of extras) {
+        put(1, x);
+        assert.equal(E.dropKind(s, 1, 0), "combine");
+        s = E.drop(s, 1, 0).state;
+      }
+      assert.equal(ITEMS[s.board[0]!.id].name, name);
+    }
+  // Four espressos make an extra-large, and hints know it.
+  s.board[0] = null;
+  s.orders = [{ uid: 999, person: 0, items: ["xlcoffee"] }];
+  for (let i = 0; i < 4; i++) put(i, "espresso");
+  for (let i = 0; i < 3; i++) s = E.drop(s, ...E.advise(s)!.squares).state;
+  assert.deepEqual(s.board.filter(Boolean).map(p => p!.id), ["xlcoffee"]);
+  // One espresso is not a pair.
+  s.orders = [{ uid: 999, person: 0, items: ["double"] }];
+  s.board = s.board.map(() => null);
+  put(0, "espresso");
+  assert.equal(E.advise(s), null);
+  // What has been started counts, whichever way round: a caramel coffee only needs milk.
+  s.orders = [{ uid: 999, person: 0, items: ["single-latte-caramel"] }];
+  put(0, "single-caramel");
+  put(1, "milk1");
+  assert.deepEqual([[...E.needs(s).chains], E.advise(s)!.kind, E.advise(s)!.id], [[], "combine", "single-latte-caramel"]);
+});
+
+test("the chef's counter takes the parts of a sandwich in any order", () => {
+  const rng = seeded(4);
+  for (let go = 0; go < 20; go++) {
+    let s = E.newGame(rng);
+    s.level = 11;
+    const at = 0;
+    s.board[at] = { uid: s.nextUid++, id: "d-chef", hold: [] };
+    const parts = [...RECIPE_FOR.chickenbacon.inputs].sort(() => rng() - 0.5);
+    for (const id of parts) {
+      s.board[1] = { uid: s.nextUid++, id };
+      assert.equal(E.dropKind(s, 1, at), "insert", id);
+      s = E.drop(s, 1, at).state;
+    }
+    assert.equal(s.board[at]!.cook, "chickenbacon");
+  }
+});
+
+test("dough: two empty bottles make a bowl, and mixing uses it up", () => {
+  let s = E.newGame(seeded(1));
+  s.level = 3;
+  s = { ...s, board: s.board.map(() => null), orders: [{ uid: 999, person: 0, items: ["bread"] }] };
+  const put = (at: number, id: string) => (s.board[at] = { uid: s.nextUid++, id });
+  put(0, "milk1");
+  put(1, "milk1");
+  put(2, "milk1");
+  put(3, "flour2");
+  put(4, "egg1");
+  put(5, "flour1");
+  // Three bottles of milk are needed, so none may be merged into a jug.
+  assert.equal(E.needs(s).keep.get("milk1")!.count, 3);
+  const told: string[] = [];
+  for (let i = 0; i < 8 && !s.board.some(p => p?.id === "dough"); i++) {
+    const a = E.advise(s)!;
+    told.push(a.kind);
+    s = (a.kind === "empty" ? E.pourOut(s, a.squares[0]) : E.drop(s, ...a.squares)).state;
+  }
+  assert.deepEqual(told, ["empty", "empty", "merge", "insert", "insert", "insert"]);
+  assert.deepEqual(s.board.filter(Boolean).map(p => p!.id).sort(), ["dough", "flour1"], "the bowl is gone");
+  assert.equal(effort("dough"), 9);
+  // A bowl refuses other things, keeps what is in it, comes back out of storage, and can be brought to the food.
+  s.board[10] = { uid: s.nextUid++, id: "glass2" };
+  put(11, "tea1");
+  put(12, "milk1");
+  assert.equal(E.dropKind(s, 11, 10), "refuse");
+  s = E.drop(s, 10, 12).state;
+  assert.deepEqual([s.board[10], s.board[12]!.id, s.board[12]!.hold], [null, "glass2", ["milk1"]]);
+  assert.equal(E.stock(s).glass2, undefined, "a bowl in use is not spare");
+  assert.equal(E.store(s, 12).events[0].t, "nope");
+  assert.equal(E.split(s, 12).state, s);
+  assert.deepEqual(parseSave(JSON.stringify(s))!.board[12]!.hold, ["milk1"]);
+  s = E.emptyDevice(s, 12).state;
+  assert.ok(s.board.some(p => p?.id === "milk1"));
+  assert.equal(E.split(s, 12).state.board.filter(p => p?.id === "glass1").length, 2);
+  // Not before level 3, when nothing needs a bottle.
+  s.level = 2;
+  assert.equal(E.pourOut(s, s.board.findIndex(p => p?.id === "milk1")).events[0].t, "nope");
+});
+
+test("a game from before dough needed a bowl carries on", () => {
+  const s: any = E.newGame(seeded(2));
+  s.level = 12;
+  const old = JSON.parse(JSON.stringify(parseSave(JSON.stringify(s))).replaceAll('"g-cooler"', '"g-dairy"').replaceAll('"g-fish"', '"g-meat"'));
+  Object.assign(old, { v: 1, coins: 77, genLevel: { "g-dairy": 4, "g-meat": 2 }, focus: { "g-dairy": "milk" }, seen: ["flour3", "bread"], puzzles: { 2: { done: true }, 5: { board: [], past: [] } } });
+  old.orders[0].items = ["bread"];
+  const spot = old.board.findIndex((p: unknown) => !p);
+  old.board[spot] = { uid: 9001, id: "flour3" };
+  old.storage.push({ uid: 9002, id: "flour4" });
+  const added: string[] = [];
+  const back = parseSave(JSON.stringify(old), added)!;
+  check(back);
+  assert.deepEqual([back.level, back.coins, back.board[spot]!.id, back.storage[0].id, added], [12, 77, "dough", "pastry", []]);
+  assert.deepEqual(back.genLevel, { "g-coffee": 4, "g-cooler": 4, "g-fish": 2 });
+  assert.deepEqual(back.puzzles, { 2: { done: true }, 5: {} });
+  assert.deepEqual(back.focus, {});
+  assert.deepEqual(back.seen, ["dough", "bread"]);
+});
+
+test("a stall holds back ingredients nothing uses yet", () => {
+  const rng = seeded(9);
+  const s = { ...E.newGame(rng), level: 3 };
+  s.board[0] = { uid: s.nextUid++, id: "g-cooler" };
+  for (let i = 0; i < 60; i++) for (const e of E.tapGenerator(s, 0, rng).events) if (e.t === "new") assert.equal(e.id, "egg1");
 });
 
 test("food a device cannot take is refused, and nothing moves", () => {
@@ -299,7 +430,7 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
   const answers: number[] = [];
   const said = new Set<string>();
   let failed = 0, total = 0;
-  for (const level of [4, 5, 7, 9, 12, 15, 18, 22, 26, 30, 35, 41]) {
+  for (const level of [4, 5, 7, 9, 12, 15, 18, 22, 26, 30, 35, 41, 50, 60]) {
     const s = E.newGame(rng);
     s.level = level;
     const menu = E.menuFor(s);
@@ -308,7 +439,7 @@ test("riddles are fair: true of a dish, few answers, better fits pay more", () =
       const clues = writeRiddle(dish, menu, rng);
       if (!clues) { failed++; continue; }
       const good = menu.filter(d => fitsAll(clues, d));
-      assert.equal(clues.length, 3);
+      assert.ok(clues.length === 3 || clues.length === 4);
       assert.ok(good.includes(dish) && good.length <= MOST_ANSWERS);
       clues.forEach(c => said.add(c));
       answers.push(good.length);
@@ -462,4 +593,63 @@ test("content summary", () => {
   const hardest = [...FOODS].filter(f => f.serve).sort((a, b) => effort(b.id) - effort(a.id)).slice(0, 5).map(f => `${f.name} ${effort(f.id)}`);
   console.log(`${FOODS.length} foods, ${n(true)} can be ordered; hardest: ${hardest.join(", ")}`);
   assert.equal(handRecipe("milk1", "espresso", () => true)?.out, "latte");
+});
+
+/** A quiet kitchen with these foods on the board, one order, and nothing else. */
+function kitchen(level: number, items: string[][], foods: string[], stored: string[] = []): E.GameState {
+  const s = E.newGame(seeded(1));
+  s.level = level;
+  s.board = s.board.map(() => null);
+  s.orders = items.map((list, i) => ({ uid: 900 + i, person: i, items: list }));
+  foods.forEach((id, i) => (s.board[i] = { uid: s.nextUid++, id, ...(ITEMS[id].kind === "device" ? { hold: [] } : {}) }));
+  s.storage = stored.map(id => ({ uid: s.nextUid++, id }));
+  return s;
+}
+
+test("a drink already begun is finished, not brewed again, however far along it is", () => {
+  for (const [dish, begun] of [["xl-latte-peppermint-ice", "xl-ice"], ["single-latte-vanilla-ice", "icedcoffee"], ["single-latte-vanilla-ice", "single-vanilla"]]) {
+    const syrup = dish.includes("vanilla") ? "syr1" : "syr4";
+    let s = kitchen(40, [[dish]], [begun, "syr1", "syr4", "milk1", "ice2"]);
+    assert.ok(E.needs(s).keep.has(begun), `${begun} for ${dish}`);
+    assert.equal(E.needs(s).chains.size, 0);
+    for (let i = 0; i < 3 && !s.board.some(p => p?.id === dish); i++) s = E.drop(s, ...E.advise(s)!.squares).state;
+    assert.ok(s.board.some(p => p?.id === dish), `${begun} and ${syrup} to ${dish}`);
+  }
+  // Two orders that both go through a vanilla latte.
+  const two = kitchen(40, [["single-latte-vanilla"], ["vanillafrappe"]], ["single-vanilla", "milk1"]);
+  assert.equal(E.advise(two)!.id, "single-latte-vanilla");
+});
+
+test("storage gives back every copy an order needs, and the stall or device too", () => {
+  for (const [board, stored] of [[["espresso"], ["espresso"]], [[], ["espresso", "espresso"]]]) {
+    const s = kitchen(5, [["double"]], board, stored);
+    assert.equal(E.shelved(s).length, stored.length);
+    const r = E.fetchFor(s, 900).state;
+    assert.equal(r.storage.length, 0);
+    assert.equal(E.advise(r)!.id, "double");
+  }
+  const s = kitchen(12, [["blt"]], [...RECIPE_FOR.blt.inputs], ["d-chef"]);
+  assert.deepEqual(E.shelved(s), ["d-chef"]);
+  assert.ok(E.advise(E.fetchFor(s, 900).state));
+  assert.deepEqual(E.shelved(kitchen(12, [["single-vanilla"]], ["espresso"], ["g-syrup"])), ["g-syrup"]);
+});
+
+test("a device filled with something else is pointed out", () => {
+  const s = kitchen(5, [["bread"]], ["d-oven", ...RECIPE_FOR.bread.inputs]);
+  assert.equal(E.advise(s)!.kind, "insert");
+  s.board[0]!.hold = ["egg1"];
+  assert.deepEqual(E.advise(s), { squares: [0, 0], kind: "take", id: "bread" });
+});
+
+test("a save from before the bowl: stalls give everything, stranded food comes out, and riddles keep an answer", () => {
+  const s = JSON.parse(JSON.stringify(E.newGame(seeded(2))));
+  Object.assign(s, { v: 1, level: 12, focus: { "g-coffee": "bean", "g-dairy": "egg", "g-veg": "root" } });
+  s.board[0] = { uid: 500, id: "d-oven", hold: ["egg2", "sweet2"] };
+  s.orders = [{ uid: 501, person: 1, items: [], riddle: ["flour", "pot", "noegg"] }, { uid: 502, person: 2, items: [], riddle: ["warm", "fish", "nodairy"] }];
+  const r = parseSave(JSON.stringify(s))!;
+  assert.deepEqual(r.focus, { "g-veg": "root" });
+  assert.deepEqual(r.board[0]!.hold, []);
+  for (const id of ["egg2", "sweet2"]) assert.ok([...r.board, ...r.storage].some(p => p?.id === id), id);
+  assert.ok(!r.orders.some(o => o.uid === 501));
+  assert.ok(r.orders.some(o => o.uid === 502));
 });

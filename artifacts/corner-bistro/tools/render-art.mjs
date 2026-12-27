@@ -10,7 +10,7 @@
 // unreliably, so it is done once here, in headless Chrome, and the game only shows pictures.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -40,7 +40,7 @@ if (preview) {
 async function paint(jobs, ITEM_SIZE, scenes, SCENE) {
   const NS = "http://www.w3.org/2000/svg";
   const INK = "#4a2c22";
-  const GRAINY = new Set("syrupbiscuits shortbread loadedpotato fishpie toffeedoughnut baconburger lemontart fritters tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 flour4 root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes carrotcake bananabread gingerbread churros strawberrytart pineapplepizza garlicbread spinachpie waffles berrywaffles panini hashbrown mushburger icewaffles nuttoast almondbiscuits honeycake granola limepie naan garlicnaan currynaan mushpizza baklava coconutcake orangecake lobsterroll almondcroissant trufflefries coconutprawns brownies honeywaffles celebrationcake mushpie pestopizza breakfastwaffles wellington chocorange trufflepizza pralinecroissant toad spicebuns samosas toffeepudding springrolls club scampi fishcakes bruschetta avotoast cheesyfries d-clay g-market g-island".split(" "));
+  const GRAINY = new Set("syrupbiscuits shortbread loadedpotato fishpie toffeedoughnut baconburger lemontart fritters tealoaf pumpkinloaf wakeup oniontart steaksandwich sausagerolls cheesecake-prep bean4 pastry bagel salmonbagel choux crisppastry softtortilla rawkiev breakfastroll chickenbacon blt chickenburger bbqburger prawnroll fishburger baguette meatballsub benedict pestochicken quesadilla mushcheeseburger tandooriwrap truffleburger brisketroll eggsroyale smokeburger hamcroissant cuban briebaguette pulledroll philly muffuletta towerburger salamipizza margherita fourcheese calzone avobreakfast grandpancakes victoria profiteroles gingerhouse custardtart walnutcake baklavasundae croquembouche millefeuille churrosundae lemonmeringue hummingbird pumpkinpie dessertboard hightea breakfasttray pasty chickenpie chickenwaffles friedchicken chickenchips crispychicken kiev katsu root4 bread croissant choccroissant cookie muffin cake strawberrycake buns cheesesandwich deli pizza frenchtoast grilledcheese bakedpotato burger cheeseburger hotdog rings batteredfish fishchips doughnut chocdoughnut cherrypie jamtoast rawfries rawrings egg4 corn3 g-veg g-fruit d-board storage pancakes syruppancakes berrypancakes carrotcake bananabread gingerbread churros strawberrytart pineapplepizza garlicbread spinachpie waffles berrywaffles panini hashbrown mushburger icewaffles nuttoast almondbiscuits honeycake granola limepie naan garlicnaan currynaan mushpizza baklava coconutcake orangecake lobsterroll almondcroissant trufflefries coconutprawns brownies honeywaffles celebrationcake mushpie pestopizza breakfastwaffles wellington chocorange trufflepizza pralinecroissant toad spicebuns samosas toffeepudding springrolls club scampi fishcakes bruschetta avotoast cheesyfries d-clay g-market g-island".split(" "));
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const css = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -175,14 +175,21 @@ try {
   for (const f of readdirSync(dir)) if (f.endsWith(".webp") && !pics[f.slice(0, -5)]) rmSync(path.join(dir, f));
   const hash = createHash("sha256");
   let bytes = 0;
+  // A picture that comes out the same keeps its version, so nobody downloads it again.
+  const listed = path.join(dir, "list.json");
+  const before = existsSync(listed) ? JSON.parse(readFileSync(listed, "utf8")) : {};
+  const list = {};
   for (const [id, b64] of Object.entries(pics)) {
     const buf = Buffer.from(b64, "base64");
     hash.update(id).update(buf);
+    const file = path.join(dir, `${id}.webp`);
+    const same = before[id] && existsSync(file) && readFileSync(file).equals(buf);
+    list[id] = same ? before[id] : createHash("sha256").update(buf).digest("hex").slice(0, 8);
     bytes += buf.length;
     writeFileSync(path.join(dir, `${id}.webp`), buf);
   }
   const version = hash.digest("hex").slice(0, 10);
-  writeFileSync(path.join(dir, "list.json"), JSON.stringify(Object.keys(pics)));
+  writeFileSync(path.join(dir, "list.json"), JSON.stringify(list));
   writeFileSync(path.join(ROOT, "src/art/version.ts"), `// Written by tools/render-art.mjs.\nexport const ART_VERSION = "${version}";\n`);
   const sw = path.join(ROOT, "public/sw.js");
   writeFileSync(sw, readFileSync(sw, "utf8").replace(/const ART = "[^"]*"/, `const ART = "${version}"`));

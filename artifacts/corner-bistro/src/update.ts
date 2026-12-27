@@ -21,16 +21,19 @@ export type UpdateResult = "current" | "offline" | "reloading";
 /** Register the service worker and check for a new build when the app returns. */
 export function setupOfflineAndUpdates() {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
-    // updateViaCache "none": GitHub Pages lets browsers cache sw.js for 10
-    // minutes; update checks must always ask the network.
-    navigator.serviceWorker
-      .register(`${BASE}sw.js`, { updateViaCache: "none" })
-      .then(r => { registration = r; })
-      .catch(() => {
-        // Offline caching is an extra; the game runs fine without it.
-      });
-  });
+  // Not held back until everything has loaded: with hundreds of pictures that can take a while on weak wifi.
+  // updateViaCache "none": GitHub Pages lets browsers cache sw.js for 10
+  // minutes; update checks must always ask the network.
+  navigator.serviceWorker
+    .register(`${BASE}sw.js`, { updateViaCache: "none" })
+    .then(r => { registration = r; })
+    .catch(() => {
+      // Offline caching is an extra; the game runs fine without it.
+    });
+  // The worker saves the pictures when asked, and a newer worker has to be asked again.
+  const savePictures = () => navigator.serviceWorker.controller?.postMessage("save-pictures");
+  savePictures();
+  navigator.serviceWorker.addEventListener("controllerchange", savePictures);
   let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {

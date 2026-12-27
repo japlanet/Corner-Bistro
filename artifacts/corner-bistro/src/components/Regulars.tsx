@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CHAINS, DEVICES, FAVOURITES, ITEMS, NAMES, unlockLevel } from "../game/content";
+import { CHAINS, DEVICES, FAVOURITES, ITEMS, lowName, NAMES, unlockLevel } from "../game/content";
 import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, visitsToAsk } from "../game/engine";
 import type { GameEvent, GameState, Secret, Try } from "../game/engine";
 import { Art, Face } from "./Art";
@@ -101,7 +101,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
   const yes = sure(secret);
   const badWays = new Set(secret.tries.filter(t => t.step === secret.step && !t.viaRight).map(t => t.via));
   const goodWay = secret.tries.find(t => t.step === secret.step && t.viaRight)?.via ?? secret.hints.find(h => h === "hand" || ITEMS[h].kind === "device");
-  const ways = ["hand", ...DEVICES.filter(d => d.level <= state.level).map(d => d.id)];
+  const ways = ["hand", ...DEVICES.filter(d => d.level <= state.level && d.id !== "d-chef").map(d => d.id)];
   const chains = Object.entries(CHAINS).map(([key, c]) => ({ key, name: c.name, ids: c.items.filter(i => pantry.includes(i)) })).filter(c => c.ids.length);
   const groups = [...chains, { key: "made", name: "Made in your kitchen", ids: pantry.filter(i => !ITEMS[i].chain) }].filter(g => shelf === "all" || g.key === shelf);
   const hinted = secret.hints[secret.hints.length - 1];
@@ -120,7 +120,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
             <b>{ITEMS[r.dish].name}</b>
             <p className="says" aria-live="polite" key={secret.tries.length + secret.hints.length}>
               “{told && hinted
-                ? hintIsWay ? `Here's a hint: ${hinted === "hand" ? "put it together by hand" : `use the ${ITEMS[hinted].name.toLowerCase()}`}.` : `Here's a hint: ${ITEMS[hinted].name.toLowerCase()} goes in.`
+                ? hintIsWay ? `Here's a hint: ${hinted === "hand" ? "put it together by hand" : `use the ${lowName(hinted)}`}.` : `Here's a hint: ${lowName(hinted)} goes in.`
                 : last && last.step === secret.step
                   ? reaction(fav, last)
                   : secret.step

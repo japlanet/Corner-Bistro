@@ -5,16 +5,16 @@ import type { BoardHandle } from "./components/Board";
 import { Art } from "./components/Art";
 import { Orders } from "./components/Orders";
 import { Tray } from "./components/Tray";
-import { Book, ItemSheet, LevelUp, NextLevel, OnShelf, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
+import { Book, DoughCard, ItemSheet, LevelUp, NextLevel, OnShelf, OrderSheet, Settings, Shop, Storage } from "./components/Sheets";
 import type { BookTab } from "./components/Sheets";
 import { RegularCard, TestKitchen } from "./components/Regulars";
 import { PuzzleScreen } from "./components/Puzzles";
 import { PUZZLES } from "./game/puzzles";
 import { RiddleCard, RiddleSheet } from "./components/Riddles";
-import { FAVOURITES, ITEMS, deviceMatches } from "./game/content";
+import { DOUGH_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches, isVessel } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
-import { SAVE_KEY, parseSave } from "./game/save";
+import { SAVE_KEY, isOldSave, parseSave } from "./game/save";
 
 export type Sheet =
   | { name: "shop" | "settings" | "storage" | "level" }
@@ -65,6 +65,8 @@ const EARLIER = SAVE_KEY + "-previous";
 let stored: string | null = null;
 /** Equipment an update has added at levels this save had already passed. */
 const arrived: string[] = [];
+/** This save knew dough before it needed a bowl. */
+let relearn = false;
 const save = (s: GameState): boolean => {
   const full = JSON.stringify(s);
   // Undo steps of half-done puzzles take the most room: if space is short, keep the rest.
@@ -82,6 +84,7 @@ const load = () => {
   const raw = read(SAVE_KEY);
   stored = raw;
   const saved = parseSave(raw, arrived);
+  relearn = !!saved && saved.level >= DOUGH_LEVEL && isOldSave(raw);
   // Never lose progress to a bug: a save this version cannot read is set aside, and picked up again by one that can.
   const aside = read(ASIDE);
   const rescued = parseSave(aside);
@@ -101,6 +104,7 @@ export default function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(() =>
     arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
+  const [lesson, setLesson] = useState<"first" | "changed" | null>(() => (relearn ? "changed" : null));
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
@@ -151,6 +155,11 @@ export default function App() {
             sparkle(ev.at, "combine");
             setSelected(ev.uid);
             break;
+          case "pour":
+            audio.playInsert();
+            sparkle(ev.at, "spark");
+            setSelected(ev.uid);
+            break;
           case "insert":
             audio.playInsert();
             setSelected(result.state.board[ev.at]?.uid ?? null);
@@ -182,7 +191,12 @@ export default function App() {
           case "refuse": {
             audio.playNope();
             const device = result.state.board[ev.at]!;
-            const name = (id: string) => ITEMS[id].name.toLowerCase();
+            const name = (id: string) => lowName(id);
+            if (isVessel(ev.device)) {
+              const left = RECIPE_FOR.dough.inputs.filter(i => !device.hold?.includes(i)).map(name);
+              say(`A mixing bowl takes flour, milk and an egg${device.hold?.length ? `. It still needs ${left.join(" and ")}` : ""}.`);
+              break;
+            }
             const alone = deviceMatches(ev.device, [ev.food], id => E.canMake(result.state, id)).length > 0;
             if (device.hold?.length && alone) {
               say(`Has ${device.hold.map(name).join(" and ")} in it. Take that out first.`);
@@ -190,6 +204,9 @@ export default function App() {
             } else say(`The ${name(ev.device)} can't use ${name(ev.food)}`);
             break;
           }
+          case "later":
+            say(`${ITEMS[ev.id].name} comes at level ${ev.level}.`);
+            break;
           case "nope":
             audio.playNope();
             break;
@@ -217,7 +234,7 @@ export default function App() {
             break;
           case "sold":
             audio.playServe();
-            say(`Sold the second ${ITEMS[ev.id].name.toLowerCase()} for ${ev.coins}`, "coin");
+            say(`Sold the second ${lowName(ev.id)} for ${ev.coins}`, "coin");
             break;
           case "regular":
             audio.playLevel();
@@ -237,6 +254,7 @@ export default function App() {
             break;
           case "level":
             audio.playLevel();
+            if (ev.level === DOUGH_LEVEL) setLesson("first");
             // Everything a level brings goes on a card; the last levels bring only coins.
             if (ev.unlocked.length || ev.dishes.length || PUZZLES.some(p => p.level === ev.level)) setLevel(ev);
             else say(`Level ${ev.level}! +${ev.coins} coins`, "coin");
@@ -300,6 +318,7 @@ export default function App() {
     setSelected(null);
     setSheet(null);
     setLevel(null);
+    setLesson(null);
     setNews(null);
     setVerdict(null);
     setHint(null);
@@ -453,6 +472,7 @@ export default function App() {
           else say("Drag food here to throw it away.");
         }}
         onInfo={openItem}
+        onPour={() => act(E.pourOut(live.current, at))}
         onSplit={() => act(E.split(live.current, at))}
         onEmpty={() => act(E.emptyDevice(live.current, at))}
         onFocus={(gen, chain) => {
@@ -576,7 +596,8 @@ export default function App() {
         />
       )}
       {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} onClose={() => setVerdict(null)} />}
-      {news && !level && !verdict && (
+      {lesson && !level && !verdict && <DoughCard changed={lesson === "changed"} onClose={() => setLesson(null)} />}
+      {news && !level && !verdict && !lesson && (
         <RegularCard
           event={news}
           onClose={() => {
