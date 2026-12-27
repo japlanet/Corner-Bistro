@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/engine";
 import type { Fx } from "../App";
 import { ITEMS, lowName, RECIPE_FOR } from "../game/content";
+import { tooBig } from "../game/engine";
 import type { GameState } from "../game/engine";
 import { PUZZLES, layOut, puzzleDrop, puzzleDropKind, puzzleEmpty, puzzleReady, puzzleStart, solve, hintFor, thaws } from "../game/puzzles";
 import type { PuzzleBoard, PuzzleResult } from "../game/puzzles";
@@ -39,8 +40,8 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
   level: number;
   state: GameState;
   onKeep: (board: PuzzleBoard | null, past?: PuzzleBoard[]) => void;
-  /** Returns the coins earned. */
-  onWin: () => number;
+  /** Returns what it earned. */
+  onWin: () => { coins: number; energy: number };
   /** Open the next unsolved puzzle, if there is one. */
   onNext?: () => void;
   onClose: () => void;
@@ -54,7 +55,7 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
   const [fx, setFx] = useState<Fx[]>([]);
   /** The dish is made; the card follows a moment later. */
   const [solved, setSolved] = useState(false);
-  const [won, setWon] = useState<number | null>(null);
+  const [won, setWon] = useState<{ coins: number; energy: number } | null>(null);
   /** Whose recipe is open. */
   const [look, setLook] = useState<string | null>(null);
   const view = useRef<BoardHandle>(null);
@@ -89,8 +90,8 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
     if (r.solved) {
       setSolved(true);
       audio.playLevel();
-      const coins = onWin();
-      window.setTimeout(() => setWon(coins), 700);
+      const gift = onWin();
+      window.setTimeout(() => setWon(gift), 700);
     } else onKeep(r.board, steps);
   };
   const restart = () => {
@@ -187,8 +188,8 @@ export function PuzzleScreen({ level, state, onKeep, onWin, onNext, onClose }: {
         <div className="shade centre">
           <section className="panel card" role="dialog" aria-modal="true">
             <p className="kicker">Solved!</p>
-            <div className="unlock"><Art id={p.dish} /><h2>{ITEMS[p.dish].name}</h2><p>{won ? "The recipe is yours. Customers can order it now." : "You already have this recipe."}</p></div>
-            {won > 0 && <p className="gift"><Art id="coin" />+{won}</p>}
+            <div className="unlock"><Art id={p.dish} /><h2>{ITEMS[p.dish].name}</h2><p>{won.coins ? tooBig(state, p.dish) ? "The recipe is yours. Customers will order it once your stalls are better." : "The recipe is yours. Customers can order it now." : "You already have this recipe."}</p></div>
+            {won.coins > 0 && <p className="gift"><Art id="coin" />+{won.coins}<Art id="energy" />+{won.energy}</p>}
             {onNext && <button className="wide go" onClick={onNext}>Next puzzle</button>}
             <button className={onNext ? "wide" : "wide go"} onClick={onClose}>Back to the kitchen</button>
           </section>

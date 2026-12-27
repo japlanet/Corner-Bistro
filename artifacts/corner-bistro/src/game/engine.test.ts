@@ -279,7 +279,7 @@ test("a game from before dough needed a bowl carries on", () => {
 
 test("a stall holds back ingredients nothing uses yet", () => {
   const rng = seeded(9);
-  const s = { ...E.newGame(rng), level: 3 };
+  const s = { ...E.newGame(rng), level: 3, energy: 9999 };
   s.board[0] = { uid: s.nextUid++, id: "g-cooler" };
   for (let i = 0; i < 60; i++) for (const e of E.tapGenerator(s, 0, rng).events) if (e.t === "new") assert.ok(RECIPES.some(r => unlockLevel(r.out) <= 3 && r.inputs.includes(e.id)) || CHAINS[ITEMS[e.id].chain!].items.some(i => RECIPES.some(r => unlockLevel(r.out) <= 3 && r.inputs.includes(i))), e.id);
 });
@@ -373,6 +373,7 @@ test("random fiddling never breaks anything", () => {
     s.level = 1 + Math.floor(rng() * 42);
     s = parseSave(JSON.stringify(s))!;
     s.coins = 3000;
+    s.energy = 900;
     const any = (n: number) => Math.floor(rng() * n);
     for (let i = 0; i < 4000; i++) {
       const at = any(E.CELLS);
@@ -387,7 +388,7 @@ test("random fiddling never breaks anything", () => {
       else if (roll < 0.88) s = E.unstore(s, any(10)).state;
       else if (roll < 0.93) s = E.bin(s, at).state;
       else if (roll < 0.94) s = E.undoBin(s).state;
-      else if (roll < 0.96) s = E.swapOrder(s, s.orders[any(s.orders.length)].uid, rng).state;
+      else if (roll < 0.96) s = s.open ? E.swapOrder(s, s.orders[any(s.orders.length)].uid, rng).state : E.openDoors(s, rng).state;
       else if (roll < 0.97 && ups.length) s = E.buy(s, ups[any(ups.length)].key, rng).state;
       else if (roll < 0.98) {
         const pantry = E.pantryFor(s);
@@ -395,7 +396,7 @@ test("random fiddling never breaks anything", () => {
         s = E.experiment(s, who, [pantry[any(pantry.length)], pantry[any(pantry.length)]], DEVICES[any(DEVICES.length)].id).state;
         if (rng() < 0.3) s = E.askHint(s, who, rng).state;
         const menu = E.menuFor(s);
-        s = E.chooseDish(s, s.orders[any(s.orders.length)].uid, rng() < 0.2 ? null : menu[any(menu.length)]).state;
+        if (s.open) s = E.chooseDish(s, s.orders[any(s.orders.length)].uid, rng() < 0.2 ? null : menu[any(menu.length)]).state;
       } else for (const o of s.orders) if (E.orderReady(o, E.stock(s))) { s = E.serve(s, o.uid, rng).state; break; }
       check(s);
     }
@@ -827,4 +828,153 @@ test("half-made food and half-solved secrets from an older version come through 
   assert.ok(E.canMake(d, "salmonbagel") && E.canMake(d, "grilledsalmon"));
   const e = old(20, s => { s.coins = 0; s.extra = ["d-blender"]; });
   assert.equal(E.bin(e, e.board.findIndex(p => p?.id === "d-blender")).state.coins, 270);
+});
+
+test("a level has a set number of customers, and the doors stay shut until the player opens them", () => {
+  const rng = seeded(5);
+  let s = E.newGame(rng);
+  for (let level = 1; level <= 6; level++) {
+    let served = 0;
+    while (s.open) {
+      check(s);
+      assert.equal(E.servedHere(s), served);
+      assert.equal(s.orders.length, Math.min(s.tables, E.guestsFor(level) - served), "nobody new once everyone has come in");
+      const o = s.orders[served % s.orders.length];
+      if (o.riddle) o.items = [E.menuFor(s)[0]];
+      s.storage = o.items.map(id => ({ uid: s.nextUid++, id }));
+      const before = E.energyNow(s, 1000);
+      const r = E.serve(s, o.uid, rng, 1000);
+      s = r.state;
+      served++;
+      const done = r.events.find(e => e.t === "level");
+      assert.equal(!!done, served === E.guestsFor(level));
+      if (done?.t === "level") assert.deepEqual([done.level, s.level, E.energyNow(s, 1000) >= before + done.energy], [level + 1, level + 1, true]);
+    }
+    assert.equal(served, E.guestsFor(level));
+    assert.deepEqual([s.orders.length, s.waiting, E.servedHere(s)], [0, E.guestsFor(s.level), 0]);
+    // Closed it stays, through a reload and a new table, and the kitchen still works.
+    const back = parseSave(JSON.stringify(s))!;
+    assert.deepEqual([back.open, back.orders.length, back.waiting], [false, 0, s.waiting]);
+    assert.equal(E.buy({ ...s, coins: 999 }, "table", rng).state.orders.length, 0);
+    assert.equal(E.advise({ ...s, board: s.board.map(() => null) }), null);
+    assert.ok(E.tapGenerator(s, s.board.findIndex(p => p?.id === "g-coffee"), rng, 1000).events.some(e => e.t === "spawn"));
+    const opened = E.openDoors(s, rng);
+    assert.equal(opened.events[0].t, "open");
+    s = opened.state;
+    assert.equal(E.openDoors(s, rng).state, s);
+  }
+});
+
+test("energy: spent at stalls, back with time up to the cap, and earned on top", () => {
+  const MIN = E.ENERGY_MS, T = 1_800_000_000_000, stall = (s: GameState) => s.board.findIndex(p => p?.id === "g-coffee");
+  const rng = seeded(6);
+  let s = E.newGame(rng);
+  s = E.tapGenerator(s, stall(s), rng, T).state;
+  assert.deepEqual([E.energyNow(s, T), E.energyNow(s, T + MIN - 1), E.energyNow(s, T + MIN), E.energyNow(s, T + 99 * MIN)], [99, 99, 100, 100]);
+  // Part of a minute already waited is not lost by tapping again.
+  s = E.tapGenerator(s, stall(s), rng, T + MIN / 2).state;
+  assert.deepEqual([E.energyNow(s, T + MIN / 2), E.energyNow(s, T + MIN), E.energyNow(s, T + 2 * MIN)], [98, 99, 100]);
+  assert.equal(E.energyFullIn(s, T + MIN / 2), 1.5 * MIN);
+  // Gifts go past the cap and stay there; nothing is added to them by waiting.
+  s = E.gainEnergy(s, 40, T + MIN).state;
+  assert.deepEqual([E.energyNow(s, T + MIN), E.energyNow(s, T + 500 * MIN), E.energyFullIn(s, T + MIN)], [139, 139, 0]);
+  s.energy = 101; s.energyAt = T;
+  s = E.tapGenerator(s, stall(s), rng, T + 300 * MIN).state;
+  s = E.tapGenerator(s, stall(s), rng, T + 300 * MIN).state;
+  assert.equal(E.energyNow(s, T + 300 * MIN), 99, "time spent over the cap does not count");
+  // None left: the stall says so and nothing changes. A minute later it works again.
+  s = { ...s, energy: 0, energyAt: T };
+  const no = E.tapGenerator(s, stall(s), rng, T + MIN - 1);
+  assert.deepEqual([no.state === s, no.events], [true, [{ t: "tired" }]]);
+  assert.ok(E.tapGenerator(s, stall(s), rng, T + MIN).events.some(e => e.t === "spawn"));
+  // A clock put back gives nothing and takes nothing, and time starts again from there.
+  const back = E.gainEnergy({ ...s, energy: 10 }, 5, T - 900 * MIN).state;
+  assert.deepEqual([E.energyNow(back, T - 900 * MIN), E.energyNow(back, T - 899 * MIN)], [15, 16]);
+  // A full board is not charged for.
+  const full = { ...s, energy: 50, board: s.board.map((p, i) => p ?? { uid: 5000 + i, id: "tea1" }) };
+  assert.equal(E.tapGenerator(full, stall(full), rng, T).state.energy, 50);
+  // Everything that should give energy does, once.
+  const won = E.winPuzzle({ ...s, level: 3 }, 2, T);
+  assert.deepEqual([won.energy, E.energyNow(won.state, T), E.winPuzzle(won.state, 2, T).energy], [E.ENERGY_FOR.puzzle, E.ENERGY_FOR.puzzle, 0]);
+  const secret = { ...s, level: 60, secrets: { 0: { step: 0, tries: [], hints: [] } } };
+  const first = E.experiment(secret, 0, E.stepNeeds(0, 0).foods, E.stepNeeds(0, 0).via, T).state;
+  const both = E.experiment(first, 0, E.stepNeeds(0, 1).foods, E.stepNeeds(0, 1).via, T).state;
+  assert.deepEqual([E.energyNow(first, T), E.energyNow(both, T)], [E.ENERGY_FOR.secretStep, E.ENERGY_FOR.secretStep + E.ENERGY_FOR.secretDone]);
+});
+
+test("a save from when customers never stopped coming finishes its level first", () => {
+  for (const [xp, tables, level] of [[0, 3, 9], [60, 3, 9], [128, 3, 9], [500, 5, 30], [0, 5, 1]]) {
+    const s: any = JSON.parse(JSON.stringify(kitchen(level, Array(tables).fill(["tea3"]), ["tea2"])));
+    for (const k of ["guests", "waiting", "open", "energy", "energyAt"]) delete s[k];
+    Object.assign(s, { v: 3, xp, tables, coins: 55 });
+    const back = parseSave(JSON.stringify(s))!;
+    check(back);
+    assert.deepEqual([back.level, back.coins, back.orders.map(o => o.items[0]), back.open, back.energy, back.energyShown], [level, 55, Array(tables).fill("tea3"), true, E.ENERGY_CAP, undefined]);
+    if (!xp && tables < E.guestsFor(level)) assert.equal(back.waiting + tables, E.guestsFor(level));
+    if (xp > 100 && tables === 3) assert.equal(back.waiting, 0);
+    assert.deepEqual(parseSave(JSON.stringify(back)), back, "reads back the same");
+  }
+  // An order that has gone from the menu makes room for another customer rather than shortening the level.
+  const s = kitchen(9, [["tea3"], ["nonsense"]], []);
+  s.waiting = 0; s.guests = 6;
+  const back = parseSave(JSON.stringify(s))!;
+  assert.deepEqual([back.orders.length, back.waiting], [2, 0]);
+});
+
+test("no order costs more energy than its stalls make reasonable, and better stalls make it cheaper", () => {
+  const s = kitchen(14, [], []);
+  assert.equal(E.energyFor(s, "bean1"), 1);
+  assert.ok(E.energyFor(s, "roastbeef") > 90);
+  const better = { ...s, genLevel: Object.fromEntries(GENS.map(g => [g.id, 6])) };
+  assert.ok(E.energyFor(better, "roastbeef") < E.energyFor(s, "roastbeef") / 5);
+  for (const level of [1, 4, 8, 10, 14, 25, 40, 60]) for (const stalls of [1, 3, 9]) {
+    const rng = seeded(level * 10 + stalls);
+    let k: GameState = { ...E.newGame(rng), level, genLevel: Object.fromEntries(GENS.map(g => [g.id, stalls])) };
+    for (let i = 0; i < 60; i++) {
+      k = E.swapOrder(k, k.orders[i % 3].uid, rng).state;
+      const o = k.orders[i % 3];
+      assert.ok(o.items.reduce((n, d) => n + E.energyFor(k, d), 0) <= E.MOST_ENERGY, `${o.items} at level ${level}`);
+    }
+  }
+});
+
+test("the gift for a level fills up, and is never less than half", () => {
+  const s = E.newGame(seeded(1));
+  s.level = 9; s.energyAt = 0;
+  const all = E.energyGift(10);
+  const at = (energy: number) => E.giftNow({ ...s, energy }, 0);
+  assert.deepEqual([at(0), at(100 - all), at(98), at(400)], [all, all, Math.ceil(all / 2), Math.ceil(all / 2)]);
+});
+
+test("energy comes back after the clock is put back", () => {
+  const s = E.newGame(seeded(1));
+  s.energy = 0; s.energyAt = 1e9;
+  const at = s.board.findIndex(p => p && ITEMS[p.id].kind === "gen");
+  const r = E.tapGenerator(s, at, seeded(1), 0);
+  assert.equal(r.events[0].t, "tired");
+  assert.deepEqual([E.energyNow(r.state, 0), E.energyNow(r.state, 5 * E.ENERGY_MS)], [0, 5]);
+});
+
+test("stalls stop leaning towards what only needs merging", () => {
+  const s = E.newGame(seeded(1));
+  s.orders = [{ uid: 900, person: 1, items: ["bean3"] }, { uid: 901, person: 2, items: ["milk1"] }];
+  assert.deepEqual([...E.needs(s).short].sort(), ["bean", "milk"]);
+  const free = s.board.flatMap((p, i) => (p ? [] : [i]));
+  for (let i = 0; i < 4; i++) s.board[free[i]] = { uid: 800 + i, id: "bean1" };
+  const n = E.needs(s);
+  assert.ok(n.chains.has(ITEMS.bean3.chain!) && !n.short.has(ITEMS.bean3.chain!));
+  s.board[free[3]] = null;
+  assert.ok(E.needs(s).short.has(ITEMS.bean3.chain!));
+});
+
+test("dishes that were won keep their place in the queue, and big ones wait for better stalls", () => {
+  const s = E.newGame(seeded(1));
+  s.level = 9;
+  s.justWon = ["surfturf", ...Array(11).fill("lasagne")].filter(id => ITEMS[id]);
+  const won = s.justWon[0];
+  s.guests = E.guestsFor(9); s.waiting = 0; s.orders = [{ uid: 900, person: 3, items: ["tea3"] }];
+  s.board[0] = { uid: 901, id: "tea3" };
+  const next = E.serve(s, 900, seeded(2), 0).state;
+  assert.deepEqual([next.level, next.justWon[0]], [10, won]);
+  assert.ok(next.justWon.length <= 12 && E.tooBig(s, "lasagne"));
 });

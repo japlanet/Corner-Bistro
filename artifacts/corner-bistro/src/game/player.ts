@@ -11,14 +11,20 @@ import { fits, fitsAll } from "./riddles.ts";
 
 /** Moves made for the order in hand. Far more than any dish takes means going round in circles. */
 let moves = 0;
+/** The player's clock: three seconds for each move. */
+let now = 0;
+
+/** Energy spent on ingredients that turn out not to be needed, for each one that is. */
+let waste = 0;
 
 /** Makes one item the way a player would, using only taps and drags. Returns its square. */
-function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: { taps: number; peak: number; binned: number; pours: number; starts: number }): [GameState, number] {
+function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: { taps: number; peak: number; binned: number; pours: number; starts: number; games: number }): [GameState, number] {
   let s = s0;
   const run = (r: Result) => {
     assert.ok(++moves < 3000, `going round in circles making ${id}: ${s.board.map(p => p?.id ?? ".").join(" ")}`);
     assert.ok(!r.events.some(e => e.t === "full" || e.t === "nope"), `stuck making ${id}`);
     s = r.state;
+    now += 3000;
     stats.peak = Math.max(stats.peak, s.board.filter(Boolean).length);
   };
   const found = s.board.findIndex((p, i) => p?.id === id && !busy.has(i));
@@ -57,7 +63,14 @@ function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: 
           run(E.split(s, high.i));
           continue;
         }
-        run(E.tapGenerator(s, s.board.findIndex(p => p?.id === chain.gen), rng));
+        // Out of energy: there is always a quick game to play.
+        while (E.energyNow(s, now) < 1 + waste) {
+          s = E.gainEnergy(s, 17, now += 75_000).state;
+          stats.games++;
+        }
+        // A less careful player takes more than is needed.
+        for (let extra = rng() < waste % 1 ? Math.ceil(waste) : Math.floor(waste); extra > 0; extra--) s = E.gainEnergy(s, -1, now).state;
+        run(E.tapGenerator(s, s.board.findIndex(p => p?.id === chain.gen), rng, now));
         stats.taps++;
       }
     }
@@ -97,15 +110,27 @@ function produce(s0: GameState, id: string, rng: Rng, busy: Set<number>, stats: 
 }
 
 /** Every order from the first level to past the last unlock can be filled. */
-export function playThrough(seeds: number[]) {
+export function playThrough(seeds: number[], habits: { waste?: number; puzzles?: boolean } = {}): { games: number[]; low: number[] } {
+  waste = habits.waste ?? 0;
+  const gamesAt: number[] = [], lowAt: number[] = [];
   for (const seed of seeds) {
     const rng = seeded(seed);
+    now = 1_800_000_000_000;
     let s = E.newGame(rng);
     let riddles = 0;
     const ordered = new Set<string>();
     const perLevel: Record<number, number> = {};
-    const stats = { taps: 0, peak: 0, binned: 0, pours: 0, starts: 0 };
+    const stats = { taps: 0, peak: 0, binned: 0, pours: 0, starts: 0, games: 0 };
+    let before = 0;
     while (s.level < MAX_UNLOCK + 2) {
+      if (!s.open) {
+        assert.equal(s.orders.length, 0);
+        gamesAt[s.level - 1] = (gamesAt[s.level - 1] ?? 0) + (stats.games - before) / seeds.length;
+        lowAt[s.level] = (lowAt[s.level] ?? 0) + E.energyNow(s, now) / seeds.length;
+        before = stats.games;
+        s = E.openDoors(s, rng).state;
+        check(s);
+      }
       const seat = Math.floor(rng() * s.orders.length);
       if (s.orders[seat].riddle) {
         // Play riddles both well and badly.
@@ -127,18 +152,18 @@ export function playThrough(seeds: number[]) {
       }
       assert.ok(E.orderReady(order, E.stock(s)));
       perLevel[s.level] = (perLevel[s.level] ?? 0) + 1;
-      const r = E.serve(s, order.uid, rng);
+      const r = E.serve(s, order.uid, rng, now);
       assert.equal(r.events[0].t, "serve");
       s = r.state;
       // Work out any secret dish the moment it is asked for.
       for (const [i, secret] of Object.entries(s.secrets))
         for (let step = secret.step; step < 2; step++) {
           const need = E.stepNeeds(Number(i), step);
-          s = E.experiment(s, Number(i), need.foods, need.via).state;
+          s = E.experiment(s, Number(i), need.foods, need.via, now += 60_000).state;
           assert.equal(s.secrets[Number(i)].step, step + 1);
         }
       // Win each level's puzzle, so its dish is ordered too.
-      for (const q of PUZZLES) if (q.level <= s.level && !s.puzzles[q.level]?.done) s = E.winPuzzle(s, q.level).state;
+      if (habits.puzzles !== false) for (const q of PUZZLES) if (q.level <= s.level && !s.puzzles[q.level]?.done) s = E.winPuzzle(s, q.level, now += 90_000).state;
       // A second one of a few things: any more and there is no room left to cook.
       const wish = E.upgrades(s).find(u => u.cost <= s.coins && (s.extra.length < 3 || !u.key.startsWith("dev:")));
       if (wish && rng() < 0.5) s = E.buy(s, wish.key, rng).state;
@@ -146,6 +171,8 @@ export function playThrough(seeds: number[]) {
       if (s.board.filter(Boolean).length > 45) s.board.forEach((p, i) => p && ITEMS[p.id].kind === "food" && rng() < 0.6 && (s = E.bin(s, i).state));
       check(s);
     }
-    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, bottles ${stats.pours}, taps to start ${stats.starts}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
+    console.log(`seed ${seed}: served ${s.served}, taps/order ${(stats.taps / s.served).toFixed(1)}, fullest board ${stats.peak}, binned ${stats.binned}, bottles ${stats.pours}, taps to start ${stats.starts}, dishes ordered ${ordered.size}, riddles ${riddles}, secret dishes ${Object.keys(s.secrets).length}, quick games ${stats.games}, hours ${((now - 1_800_000_000_000) / 3_600_000).toFixed(0)}, coins ${s.coins}, orders per level ${Object.values(perLevel).join(" ")}`);
+    for (const [level, n] of Object.entries(perLevel)) assert.equal(n, E.guestsFor(+level), `customers at level ${level}`);
   }
+  return { games: gamesAt, low: lowAt };
 }

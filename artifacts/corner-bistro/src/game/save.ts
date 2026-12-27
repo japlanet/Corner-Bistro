@@ -1,5 +1,5 @@
 import { DEVICES, FAVOURITES, GENS, ITEMS, RECIPE_FOR, deviceMatches, isVessel, reachLevel, unlockLevel } from "./content.ts";
-import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, fillOrders, finishCooking, isKnown, menuFor, nearestEmpty, onMenu } from "./engine.ts";
+import { CELLS, LOOKS, MAX_GEN_LEVEL, PEOPLE, canMake, ENERGY_CAP, fillOrders, finishCooking, guestsFor, isKnown, menuFor, nearestEmpty, onMenu } from "./engine.ts";
 import { PUZZLES, layOut } from "./puzzles.ts";
 import { CLUES, fitsAll } from "./riddles.ts";
 import type { GameState, Piece } from "./engine.ts";
@@ -40,7 +40,7 @@ const CHEAPER: Record<string, number> = { "d-blender": 110, "d-slow": 80, "d-cla
 const partsBehind = (id: string): string[] => (ITEMS[id].chain ? [] : RECIPE_FOR[id].inputs.filter(i => !ITEMS[i].chain).flatMap(i => [i, ...partsBehind(i)]));
 /** Before version 3 things were put together by hand or on the chef's counter, and popcorn had its own machine. */
 function toPrepStation(s: GameState): GameState {
-  s.v = 3;
+  (s as { v: number }).v = 3;
   // The counter and the popper go. What was in them comes back out, and a second one is paid back.
   const gone: Record<string, number> = { "d-chef": 230, "d-popper": 280 };
   const inside: string[] = [];
@@ -88,6 +88,21 @@ function toPrepStation(s: GameState): GameState {
   return s;
 }
 
+/** Before version 4 customers never stopped coming, and served dishes filled a bar. The bar says how much of the level is left. */
+function toBatches(s: GameState & { xp?: number }): GameState {
+  const { level } = s, bar = 22 + 12 * Math.min(level, 25) + 5 * Math.max(0, Math.min(level, 60) - 25);
+  const left = Math.max(1, Math.round(guestsFor(level) * (1 - Math.min(1, (Number(s.xp) || 0) / bar))));
+  s.v = 4;
+  // Everyone already sitting down stays.
+  s.waiting = Math.max(0, left - s.orders.length);
+  s.guests = Math.max(guestsFor(level), s.waiting + s.orders.length);
+  s.open = true;
+  s.energy = ENERGY_CAP;
+  s.energyAt = 0;
+  delete s.xp;
+  return s;
+}
+
 const versionOf = (raw: string | null): number => {
   try {
     return Number(JSON.parse(raw ?? "null")?.v) || 0;
@@ -105,10 +120,14 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
   if (!raw) return null;
   try {
     let s = isOldSave(raw) ? upgrade(raw) : JSON.parse(raw) as GameState;
-    if (![2, 3].includes(s?.v) || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
-    if (![s.coins, s.xp, s.level, s.served, s.nextUid, s.storageCap, s.tables].every(isNum) || s.level < 1) return null;
+    if (![2, 3, 4].includes(s?.v) || !Array.isArray(s.board) || s.board.length !== CELLS || !Array.isArray(s.storage)) return null;
+    if (![s.coins, s.level, s.served, s.nextUid, s.storageCap, s.tables].every(isNum) || s.level < 1) return null;
     if (!Array.isArray(s.orders) || !Array.isArray(s.seen)) return null;
     if ((s.v as number) === 2) s = toPrepStation(s);
+    if (s.v < 4) s = toBatches(s);
+    if (![s.guests, s.waiting, s.energy].every(isNum)) return null;
+    s.energyAt = isNum(s.energyAt) ? s.energyAt : 0;
+    const seated = s.orders.length;
     s.kept = knownIds(s.kept);
     s.visits = s.visits ?? {};
     s.secrets = Object.fromEntries(
@@ -181,6 +200,16 @@ export function parseSave(raw: string | null, added: string[] = []): GameState |
         else s.storage.push(piece);
       }
       if (isVessel(p.id)) delete p.hold;
+    }
+    // Someone whose order no longer makes sense comes back in with another.
+    s.open = s.open !== false;
+    if (s.open) {
+      s.waiting += seated - s.orders.length;
+      if (!s.orders.length && !s.waiting) s.waiting = 1;
+      s.guests = Math.max(s.guests, s.waiting + s.orders.length);
+    } else {
+      s.orders = [];
+      s.guests = s.waiting = guestsFor(s.level);
     }
     fillOrders(s, Math.random);
     return s;

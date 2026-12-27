@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CHAINS, DEVICES, FAVOURITES, ITEMS, lowName, NAMES, unlockLevel } from "../game/content";
-import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, visitsToAsk } from "../game/engine";
+import { VISITS_TO_ASK, nextFavourite, pantryFor, ruledOut, stepNeeds, tooBig, visitsToAsk } from "../game/engine";
 import type { GameEvent, GameState, Secret, Try } from "../game/engine";
 import { Art, Face } from "./Art";
 import { Panel } from "./Panel";
@@ -92,7 +92,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
     return (
       <Panel title={title} onClose={onClose}>
         <div className="hero"><Art id={r.dish} /><b>{ITEMS[r.dish].name}</b></div>
-        <p className="note centre">Solved in {secret.tries.length} {secret.tries.length === 1 ? "try" : "tries"}. {unlockLevel(r.dish) > state.level ? `It is back on the menu at level ${unlockLevel(r.dish)}.` : "Anyone can order it now."}</p>
+        <p className="note centre">Solved in {secret.tries.length} {secret.tries.length === 1 ? "try" : "tries"}. {unlockLevel(r.dish) > state.level ? `It is back on the menu at level ${unlockLevel(r.dish)}.` : tooBig(state, r.dish) ? "People will order it once your stalls are better." : "Anyone can order it now."}</p>
         <button className="wide go" onClick={() => onRecipe(r.dish)}>See the recipe</button>
       </Panel>
     );
@@ -180,7 +180,7 @@ export function TestKitchen({ fav, state, onClose, onTry, onHint, onRecipe }: {
 }
 
 /** Someone has become a regular, or their dish has been solved. */
-export function RegularCard({ event, onOpen, onClose }: { event: Extract<GameEvent, { t: "regular" | "solved" }>; onOpen: () => void; onClose: () => void }) {
+export function RegularCard({ event, state, onOpen, onClose }: { state: GameState; event: Extract<GameEvent, { t: "regular" | "solved" }>; onOpen: () => void; onClose: () => void }) {
   const r = FAVOURITES[event.fav];
   const name = NAMES[r.person];
   const asks = event.t === "regular";
@@ -192,9 +192,9 @@ export function RegularCard({ event, onOpen, onClose }: { event: Extract<GameEve
           {asks && <span className="portrait"><Face n={r.person} /></span>}
           <Art id={r.dish} />
           <h2>{ITEMS[r.dish].name}</h2>
-          <p>{asks ? event.fav >= NAMES.length ? "You cracked the last one, so here is another favourite with no recipe. Can you work it out?" : "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${name} is delighted. It's on the menu now, so anyone can order it.`}</p>
+          <p>{asks ? event.fav >= NAMES.length ? "You cracked the last one, so here is another favourite with no recipe. Can you work it out?" : "Their favourite, but nobody wrote down the recipe. Can you work out what's in it and how it's made?" : `${name} is delighted. ${tooBig(state, r.dish) ? "People will order it once your stalls are better." : "It's on the menu now, so anyone can order it."}`}</p>
         </div>
-        {event.t === "solved" && <p className="gift"><Art id="coin" />+{event.coins}</p>}
+        {event.t === "solved" && <p className="gift"><Art id="coin" />+{event.coins}<Art id="energy" />+{event.energy}</p>}
         {asks && <button className="wide go" onClick={onOpen}>Start experimenting</button>}
         <button className={asks ? "wide" : "wide go"} onClick={onClose}>{asks ? "Later" : "Back to the kitchen"}</button>
       </section>

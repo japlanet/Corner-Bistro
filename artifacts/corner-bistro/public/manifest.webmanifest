@@ -1,7 +1,7 @@
 {
   "name": "Corner Bistro",
   "short_name": "Bistro",
-  "description": "A relaxed merge-and-cook game with no energy, timers, ads or purchases.",
+  "description": "A relaxed merge-and-cook game with no countdowns, ads or purchases.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

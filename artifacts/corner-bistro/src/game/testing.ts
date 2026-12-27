@@ -22,7 +22,9 @@ export function check(s: GameState) {
   for (const p of pieces) assert.ok(ITEMS[p.id], p.id);
   for (const g of GENS) assert.equal(pieces.filter(p => p.id === g.id).length, g.level <= s.level ? 1 : 0, g.id);
   for (const d of DEVICES) assert.equal(pieces.filter(p => p.id === d.id).length, (d.level <= s.level ? 1 : 0) + (s.extra.includes(d.id) ? 1 : 0), d.id);
-  assert.equal(s.orders.length, s.tables);
+  assert.equal(s.orders.length, s.open ? Math.min(s.tables, s.orders.length + s.waiting) : 0);
+  assert.ok(s.waiting >= 0 && E.servedHere(s) >= 0 && (s.orders.length || !s.open), "a level with nobody left in it");
+  assert.ok(Number.isInteger(s.energy) && s.energy >= 0, "energy");
   assert.equal(new Set(s.orders.map(o => o.person)).size, s.orders.length);
   for (const o of s.orders) for (const i of o.items) assert.ok(E.onMenu(s, i), i);
   for (const p of pieces) assert.ok(E.isKnown(s, p.id), `${p.id} made before it was worked out`);

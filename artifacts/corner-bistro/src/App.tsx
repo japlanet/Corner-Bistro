@@ -11,13 +11,16 @@ import { RegularCard, TestKitchen } from "./components/Regulars";
 import { PuzzleScreen } from "./components/Puzzles";
 import { PUZZLES } from "./game/puzzles";
 import { RiddleCard, RiddleSheet } from "./components/Riddles";
+import { EnergyChip, EnergySheet, GameScreen } from "./components/Games";
+import type { GameId } from "./game/games";
 import { DOUGH_LEVEL, STAND_LEVEL, FAVOURITES, ITEMS, lowName, RECIPE_FOR, deviceMatches } from "./game/content";
 import * as E from "./game/engine";
 import type { GameEvent, GameState, Result } from "./game/engine";
 import { SAVE_KEY, isHandSave, isOldSave, parseSave } from "./game/save";
 
 export type Sheet =
-  | { name: "shop" | "settings" | "storage" | "level" }
+  | { name: "shop" | "settings" | "storage" | "level" | "energy"; /** It opened by itself, because energy ran out. */ sudden?: boolean }
+  | { name: "game"; id: GameId }
   | { name: "book"; tab: BookTab }
   | { name: "puzzle"; level: number }
   | { name: "kitchen"; fav: number; back?: Sheet }
@@ -69,18 +72,21 @@ const arrived: string[] = [];
 let relearn = false;
 /** This save still put food together by hand. */
 let unhanded = false;
-const save = (s: GameState): boolean => {
+/** The text that was kept, or null if there was no room. */
+const keep = (key: string, s: GameState): string | null => {
   const full = JSON.stringify(s);
   // Undo steps of half-done puzzles take the most room: if space is short, keep the rest.
   const lean = () => JSON.stringify({ ...s, puzzles: Object.fromEntries(Object.entries(s.puzzles).map(([k, x]) => [k, { ...x, past: undefined }])) });
   for (const text of [() => full, lean]) {
     const t = text();
-    if (write(SAVE_KEY, t)) {
-      stored = t;
-      return true;
-    }
+    if (write(key, t)) return t;
   }
-  return false;
+  return null;
+};
+const save = (s: GameState): boolean => {
+  const t = keep(SAVE_KEY, s);
+  if (t !== null) stored = t;
+  return t !== null;
 };
 const load = () => {
   const raw = read(SAVE_KEY);
@@ -95,12 +101,16 @@ const load = () => {
     if (save(rescued)) localStorage.removeItem(ASIDE);
     return rescued;
   }
+  // Played past since: left there, it would come back over a bistro that starts again.
+  if (rescued) localStorage.removeItem(ASIDE);
   if (raw && !saved && !aside) write(ASIDE, raw);
   return saved;
 };
 
 /** Cake stands have come up, and nobody has explained them yet. */
 const standNews = (s: GameState) => s.level >= STAND_LEVEL && !s.standShown;
+/** What still has to be explained: cake stands, then energy, which newcomers meet at the end of the first level. */
+const nextLesson = (s: GameState): Lesson | null => (standNews(s) ? "stand" : s.level > 1 && !s.energyShown ? "energy" : null);
 
 export default function App() {
   const [state, setState] = useState<GameState>(() => load() ?? E.newGame());
@@ -109,8 +119,10 @@ export default function App() {
   const [selected, setSelected] = useState<number | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [level, setLevel] = useState<Extract<GameEvent, { t: "level" }> | null>(() =>
-    arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
-  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : unhanded ? "prep" : standNews(state) ? "stand" : null));
+    arrived.length ? { t: "level", level: state.level, unlocked: [...arrived], dishes: [], coins: 0, energy: 0, stored: arrived.filter(id => !state.board.some(p => p?.id === id)) } : null);
+  const [lesson, setLesson] = useState<Lesson | null>(() => (relearn ? "changed" : unhanded ? "prep" : nextLesson(state)));
+  /** What was chosen on the level card, for when the cards after it are done: a puzzle's level, or opening up. */
+  const [after, setAfter] = useState<number | "doors" | null>(null);
   const [news, setNews] = useState<Extract<GameEvent, { t: "regular" | "solved" }> | null>(null);
   const [verdict, setVerdict] = useState<{ ev: Extract<GameEvent, { t: "riddle" }>; uid: number } | null>(null);
   const [fx, setFx] = useState<Fx[]>([]);
@@ -242,6 +254,14 @@ export default function App() {
             audio.playServe();
             if (!result.events.some(x => ["riddle", "level", "regular"].includes(x.t))) say(`+${ev.coins}`, "coin");
             break;
+          case "open":
+            audio.playServe();
+            break;
+          case "tired":
+            audio.playNope();
+            // Not until this tap is over, or it would land on what has just opened.
+            window.setTimeout(() => setSheet(s => s ?? { name: "energy", sudden: true }), 90);
+            break;
           case "riddle": {
             const served = result.events.find(x => x.t === "serve");
             setVerdict({ ev, uid: served?.t === "serve" ? served.order : 0 });
@@ -268,16 +288,15 @@ export default function App() {
               setNews(ev);
             } else {
               audio.playCooked();
-              say(`Solved: ${ITEMS[FAVOURITES[ev.fav].steps[ev.step].out].name}`, FAVOURITES[ev.fav].steps[ev.step].out);
+              say(`Solved: ${ITEMS[FAVOURITES[ev.fav].steps[ev.step].out].name}. +${ev.energy} energy`, FAVOURITES[ev.fav].steps[ev.step].out);
             }
             break;
           case "level":
             audio.playLevel();
             if (ev.level === DOUGH_LEVEL) setLesson("first");
-            if (ev.level === STAND_LEVEL) setLesson("stand");
-            // Everything a level brings goes on a card; the last levels bring only coins.
-            if (ev.unlocked.length || ev.dishes.length || PUZZLES.some(p => p.level === ev.level)) setLevel(ev);
-            else say(`Level ${ev.level}! +${ev.coins} coins`, "coin");
+            else setLesson(nextLesson(result.state));
+            setSelected(null);
+            setLevel(ev);
             break;
         }
       }
@@ -338,7 +357,8 @@ export default function App() {
     setSelected(null);
     setSheet(null);
     setLevel(null);
-    setLesson(standNews(next) ? "stand" : null);
+    setLesson(nextLesson(next));
+    setAfter(null);
     setNews(null);
     setVerdict(null);
     setHint(null);
@@ -420,7 +440,7 @@ export default function App() {
     audio.playTick();
     setSheet(s => (s?.name === "item" && s.id === id ? s : { name: "item", id, back: s ?? undefined }));
   }, []);
-  const open = (name: "shop" | "book" | "settings" | "storage" | "level") => {
+  const open = (name: "shop" | "book" | "settings" | "storage" | "level" | "energy") => {
     audio.playTick();
     if (name === "shop") {
       const news = E.shopNews(live.current);
@@ -430,12 +450,21 @@ export default function App() {
   };
   const openKitchen = (fav: number) => {
     audio.playTick();
-    setSheet(s => ({ name: "kitchen", fav, back: s?.name === "book" ? s : undefined }));
+    setSheet(s => ({ name: "kitchen", fav, back: s?.name === "book" || s?.name === "energy" ? s : undefined }));
   };
   const openPuzzle = (level: number) => {
     audio.playTick();
     setSheet({ name: "puzzle", level });
   };
+  useEffect(() => {
+    if (after === null || level || verdict || lesson || news) return;
+    setAfter(null);
+    if (after === "doors") act(E.openDoors(live.current));
+    else {
+      act({ state: { ...live.current, puzzleSeen: after }, events: [] });
+      openPuzzle(after);
+    }
+  }, [after, level, verdict, lesson, news]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextPuzzle = PUZZLES.find(p => p.level <= state.level && !state.puzzles[p.level]?.done);
   const newBoard = PUZZLES.some(p => p.level > state.puzzleSeen && p.level <= state.level);
   const kindOf = useCallback((from: number, to: number) => E.dropKind(state, from, to), [state]);
@@ -463,10 +492,8 @@ export default function App() {
       <header className="top">
         <button className="level" onClick={() => open("level")} aria-label={`Level ${state.level}. See what comes next.`}>
           <b>{state.level}</b>
-          <div className="xp" role="progressbar" aria-label="Progress to next level" aria-valuenow={Math.round((state.xp / E.xpForNext(state.level)) * 100)}>
-            <i style={{ width: `${(state.xp / E.xpForNext(state.level)) * 100}%` }} />
-          </div>
         </button>
+        <EnergyChip state={state} onOpen={() => open("energy")} />
         <div className="coins" aria-label={`${state.coins} coins`}>
           <Art id="coin" />
           <b>{state.coins}</b>
@@ -477,6 +504,11 @@ export default function App() {
       </header>
 
       <Orders
+        level={state.level}
+        guests={state.guests}
+        served={E.servedHere(state)}
+        open={state.open}
+        onOpenDoors={() => act(E.openDoors(live.current))}
         orders={state.orders}
         have={have}
         onServe={uid => act(E.serve(live.current, uid))}
@@ -487,7 +519,7 @@ export default function App() {
       />
       </div>
 
-      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} ready={waiting} cookMs={COOK_MS} onTap={tap} onDrop={drop} />
+      <Board ref={board} state={state} kindOf={kindOf} selected={selected} wanted={wanted} needed={needed} fx={fx} hint={hint} ready={waiting} cookMs={COOK_MS} onTap={tap} canRepeat={() => E.energyNow(live.current) > 0} onDrop={drop} />
 
       <Tray
         state={state}
@@ -526,7 +558,7 @@ export default function App() {
           onWin={() => {
             const r = E.winPuzzle(live.current, sheet.level);
             act({ state: r.state, events: [] });
-            return r.coins;
+            return r;
           }}
           onNext={nextPuzzle && nextPuzzle.level !== sheet.level ? () => openPuzzle(nextPuzzle.level) : undefined}
           onClose={() => setSheet(null)}
@@ -543,6 +575,8 @@ export default function App() {
           onRecipe={openItem}
         />
       )}
+      {sheet?.name === "energy" && <EnergySheet state={state} sudden={sheet.sudden} onClose={close} onPuzzle={openPuzzle} onRegular={openKitchen} onGame={id => { audio.playTick(); setSheet({ name: "game", id }); }} />}
+      {sheet?.name === "game" && <GameScreen key={sheet.id} id={sheet.id} state={state} onWin={n => act(E.gainEnergy(live.current, n))} onClose={() => setSheet(null)} />}
       {sheet?.name === "level" && <NextLevel state={state} onClose={close} />}
       {sheet?.name === "storage" && <Storage state={state} onClose={close} onTake={i => act(E.unstore(live.current, i))} />}
       {sheet?.name === "item" && <ItemSheet key={sheet.id} id={sheet.id} state={state} have={have} onClose={close} onBack={sheet.back?.name === "item" ? back : undefined} onItem={openItem} />}
@@ -605,7 +639,7 @@ export default function App() {
           }}
           onRestart={() => {
             // Kept, so a change of heart costs nothing. Starting over twice must not lose the bigger game.
-            if ((parseSave(read(EARLIER))?.level ?? 0) <= live.current.level) write(EARLIER, JSON.stringify(live.current));
+            if ((parseSave(read(EARLIER))?.level ?? 0) <= live.current.level && keep(EARLIER, live.current) === null) return say("There's no room to keep this bistro, so nothing was changed.");
             const fresh = E.newGame();
             adopt(fresh);
             save(fresh);
@@ -615,27 +649,29 @@ export default function App() {
           onEarlier={() => {
             const old = parseSave(read(EARLIER));
             if (!old) return;
-            write(EARLIER, JSON.stringify(live.current));
+            if (keep(EARLIER, live.current) === null) return say("There's no room to keep this bistro, so nothing was changed.");
             adopt(old);
             save(old);
           }}
           onClose={close}
         />
       )}
-      {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} onClose={() => setVerdict(null)} />}
+      {verdict && <RiddleCard event={verdict.ev} uid={verdict.uid} more={!!(level || lesson || news)} onClose={() => setVerdict(null)} />}
       {lesson && !level && !verdict && (
         <LessonCard
           key={lesson}
           about={lesson}
           onClose={() => {
             if (lesson === "stand") act({ state: { ...live.current, standShown: true }, events: [] });
-            setLesson(lesson === "changed" ? "prep" : standNews(live.current) ? "stand" : null);
+            if (lesson === "energy") act({ state: { ...live.current, energyShown: true }, events: [] });
+            setLesson(lesson === "changed" ? "prep" : nextLesson(live.current));
           }}
         />
       )}
       {news && !level && !verdict && !lesson && (
         <RegularCard
           event={news}
+          state={state}
           onClose={() => {
             // Solving from the test kitchen ends back at the board.
             if (news.t === "solved") setSheet(null);
@@ -643,11 +679,12 @@ export default function App() {
           }}
           onOpen={() => {
             setNews(null);
+            setAfter(a => (a === "doors" ? a : null));
             openKitchen(news.fav);
           }}
         />
       )}
-      {level && !verdict && <LevelUp event={level} onPuzzle={level.coins && PUZZLES.some(p => p.level === level.level) ? () => { act({ state: { ...live.current, puzzleSeen: level.level }, events: [] }); openPuzzle(level.level); setLevel(null); } : undefined} onClose={() => setLevel(null)} />}
+      {level && !verdict && <LevelUp event={level} guests={state.guests} onStart={() => { setLevel(null); setAfter("doors"); }} onPuzzle={level.coins && PUZZLES.some(p => p.level === level.level) ? () => { setAfter(level.level); setLevel(null); } : undefined} onClose={() => setLevel(null)} />}
     </div>
     </OnShelf.Provider>
   );

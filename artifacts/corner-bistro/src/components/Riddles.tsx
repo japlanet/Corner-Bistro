@@ -94,7 +94,7 @@ export function RiddleSheet({ order, state, have, pick, onPick, onClose, onChoos
 }
 
 /** How well the dish fitted, clue by clue. */
-export function RiddleCard({ event, uid, onClose }: { event: Extract<GameEvent, { t: "riddle" }>; uid: number; onClose: () => void }) {
+export function RiddleCard({ event, uid, more, onClose }: { /** Another card comes next. */ more: boolean; event: Extract<GameEvent, { t: "riddle" }>; uid: number; onClose: () => void }) {
   const hits = event.fits.filter(Boolean).length;
   return (
     <div className="shade centre">
@@ -111,8 +111,8 @@ export function RiddleCard({ event, uid, onClose }: { event: Extract<GameEvent, 
             <div className="better">{event.better.map(d => <span key={d} className="tile"><Art id={d} /><span>{ITEMS[d].name}</span></span>)}</div>
           </>
         )}
-        <p className="gift"><Art id="coin" />+{event.coins}</p>
-        <button className="wide go" onClick={onClose}>Back to the kitchen</button>
+        <p className="gift"><Art id="coin" />+{event.coins}{event.energy > 0 && <><Art id="energy" />+{event.energy}</>}</p>
+        <button className="wide go" onClick={onClose}>{more ? "Continue" : "Back to the kitchen"}</button>
       </section>
     </div>
   );

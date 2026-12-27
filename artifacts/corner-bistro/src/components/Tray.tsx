@@ -26,6 +26,7 @@ const listOf = (ids: string[]) => ids.map(low).join(", ").replace(/, ([^,]*)$/, 
 
 /** What to do next, in one line. Walks a new player through their first orders. */
 function tip(s: GameState, have: Record<string, number>): string {
+  if (!s.open) return "The doors are closed. Tidy up, or open them when you're ready.";
   if (s.orders.some(o => orderReady(o, have))) return "An order is ready. Tap the customer to serve it.";
   if (s.served >= 2) return "Tap a customer to see how their dish is made.";
   const next = advise(s);
@@ -37,7 +38,7 @@ function tip(s: GameState, have: Record<string, number>): string {
     const goal = needs(s).chains.get(ITEMS[next.id].chain!);
     return `Drag two matching pieces together${goal ? `. Keep merging until you have ${low(CHAINS[ITEMS[next.id].chain!].items[goal - 1])}` : ""}.`;
   }
-  return "Tap the drinks cart for ingredients. Hold it for lots.";
+  return "Tap the drinks cart for ingredients.";
 }
 
 /** What a half-filled device is waiting for: the dish somebody ordered, or the only one it can still become. */

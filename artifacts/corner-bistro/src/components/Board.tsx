@@ -29,6 +29,8 @@ interface Props {
   ready?: number[];
   cookMs: number;
   onTap: (at: number) => void;
+  /** May a stall that is held down give another? */
+  canRepeat?: () => boolean;
   onDrop: (from: number, to: number | "storage" | "bin") => void;
 }
 
@@ -46,9 +48,9 @@ interface Drag {
 
 const DRAG_PX = 7;
 const HOLD_MS = 380;
-const REPEAT_MS = 130;
+const REPEAT_MS = 220;
 
-export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, ready, cookMs, onTap, onDrop }, ref) {
+export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols = COLS, rows = ROWS, maxCell = Infinity, kindOf, selected, wanted, needed, fx, hint, ready, cookMs, onTap, canRepeat, onDrop }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pieces = useRef(new Map<number, HTMLDivElement>());
@@ -59,8 +61,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | "storage" | "bin" | null>(null);
   const flights = useRef<{ uid: number; from: number }[]>([]);
-  const latest = useRef({ state, onTap, onDrop, cell, cols });
-  latest.current = { state, onTap, onDrop, cell, cols };
+  const latest = useRef({ state, onTap, onDrop, cell, cols, canRepeat });
+  latest.current = { state, onTap, onDrop, cell, cols, canRepeat };
 
   useLayoutEffect(() => {
     const el = wrap.current!;
@@ -113,7 +115,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
     if (ITEMS[p.id].kind === "gen") {
       const again = () => {
         const d = drag.current;
-        if (!d || d.moved) return;
+        // Out of energy: letting go counts as a plain tap, which says so.
+        if (!d || d.moved || !(latest.current.canRepeat?.() ?? true)) return;
         d.repeating = true;
         const before = latest.current.state;
         latest.current.onTap(d.from);
@@ -153,7 +156,8 @@ export const Board = forwardRef<BoardHandle, Props>(function Board({ state, cols
     const from = latest.current.state.board.findIndex(p => p?.uid === d.uid);
     const el = pieces.current.get(d.uid);
     if (el && from >= 0) el.style.transform = `translate3d(${(from % wide) * size}px, ${Math.floor(from / wide) * size}px, 0)`;
-    if (cancelled || from < 0 || d.repeating) return;
+    if (cancelled || from < 0) return;
+    if (d.repeating) return latest.current.canRepeat?.() === false ? tap(from) : undefined;
     if (!d.moved) return tap(from);
     const to = targetAt(e.clientX, e.clientY);
     if (to !== null && to !== from) drop(from, to);
