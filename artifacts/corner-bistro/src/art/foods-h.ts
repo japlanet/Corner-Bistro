@@ -1,5 +1,6 @@
-import { INK, at, c, cheeseWedge, dots, e, kernel, l, lemonSlice, lobster, mint, ne, nr, p, plate, q, r, tomato } from "./kit.ts";
+import { INK, at, c, dots, e, kernel, l, lemonSlice, lobster, mint, ne, nr, p, plate, q, r, tomato } from "./kit.ts";
 import type { S } from "./kit.ts";
+import { gouda } from "./foods-n.ts";
 
 // The deli counter, three new devices, chicken, cured meats, fine cheeses, sauces and
 // the half-made parts that go into the longer recipes.
@@ -28,7 +29,8 @@ const wing =
   + put(e(0, 0, 11, 5.600, FLESH) + e(0, 0, 4.200, 2.600, "#fffaf0"), 17, 11, -8)
   + q("M8 24c2-3 6-2 6 2 1 6 3 11 6 16-7-4-12-11-12-18z", "#fff", 0.65) + l("M37 44c1 4-1 8-5 10M46 24c3 2 7 2 10 0", RAW_DEEP, 2.200)
   + dots([[21, 25], [26, 32], [22, 38], [29, 43], [24, 50], [41, 35], [47, 32], [43, 43], [55, 33]], 1.200, RAW_DEEP);
-const drumstick = p("M25 36L12 47c-4-3-9 0-8 4 0 3 3 4 5 4 0 3 2 6 5 5 4 0 6-5 3-8l13-10z", "#fffaf0")
+/** Also in the meat cooler. */
+export const drumstick = p("M25 36L12 47c-4-3-9 0-8 4 0 3 3 4 5 4 0 3 2 6 5 5 4 0 6-5 3-8l13-10z", "#fffaf0")
   + p("M22 41C15 26 23 7 41 5c14-1 22 10 20 23-2 14-17 23-31 21-4-1-7-4-8-8z", RAW)
   + q("M28 20c3-7 9-10 15-10-5 3-9 7-11 13-1 3-5 1-4-3z", "#fff", 0.65)
   + dots([[40, 22], [48, 18], [51, 28], [43, 34], [34, 31], [47, 38], [37, 40]], 1.200, RAW_DEEP);
@@ -78,6 +80,13 @@ const kiss = (f: S): S => p("M0-19c2 4 5 6 5 10 4 1 6 4 5 7 4 2 4 8 0 10-5 3-15 
 /** Square ravioli with a crimped edge. */
 const ravioli = p("M-11-11l3 2 4-2 4 2 4-2 4 2 3-2-2 4 2 4-2 3 2 4-2 3 2 4-3-2-4 2-4-2-4 2-4-2-3 2 2-4-2-3 2-4-2-3 2-4z", "#fbe08e") + e(0, 0, 6, 5.600, "#fdeab2") + ne(1, 1, 3.400, 2.800, "#f2936a", 0.75);
 
+/** Also on the deli counter. */
+const brie =
+  p("M32 25l28 1.500v13L32 40z", "#fbe08e") + p("M32 25l10 15v14L30 42z", "#f3cd6c")
+  + p("M4 25v15c0 10 18 17 38 14V40z", "#fffdf6") + p("M32 25l10 14.500C20 43 4 35 4 25 4 16 16 9 32 9s28 7 28 17z", "#fffdf6")
+  + l("M13 22c4-5 11-8 19-8M38 14.500c6 1 11 3 14 6M10 41c4 5 10 8 17 9", "#ddd5c2", 2.200)
+  + p("M37 50l23-7v11c0 3-4 3-5 5-1 3-4 2-5 0l-13-1z", "#fbe08e") + p("M37 50l13-13c7 0 11 2 11 6z", "#fffdf6");
+
 export default {
   // -- on the board all game ---------------------------------------------------------
   "g-deli":
@@ -86,7 +95,7 @@ export default {
     + at(hamJoint, 20, 14, 0.380, -50)
     + p("M4 14C6 2 58 2 60 14c0 5-6 5-8 1-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 4-8 4-8-1z", "#e9a02b")
     + q("M14 6.500c-2 3-2 6-2 8.500 2 5 8 5 10 0 0-4 1-7 2-10zM42 5c1 3 0 7 0 10 2 5 8 5 10 0 0-3-1-6-2-8.500z", "#fffaf0", 0.95)
-    + p("M6 37h52l3 16H3z", "#bfe3ea") + at(cheeseWedge, 6, 33.500, 0.380) + at(wholeChicken, 31, 33.500, 0.340)
+    + p("M6 37h52l3 16H3z", "#bfe3ea") + at(gouda, 7, 32, 0.380) + at(brie, 33, 32, 0.380)
     + r(4, 34, 56, 4, 2, "#e8bd6c")
     + p("M3 52h58v7c0 1-1 2-2 2H5c-1 0-2-1-2-2z", "#8c2f3c") + nr(9, 55, 46, 2.800, 1.400, "#e9a02b"),
   // Butcher's table with a silver cloche and a knife stuck in it.
@@ -123,11 +132,7 @@ export default {
   fine2:
     p("M4 33L44 8c9 3 15 11 16 21v3L4 38z", "#fdf9e8") + p("M4 36l56-6v20L4 57z", "#f6efd4")
     + ["M10 42c4-2 5 1 8 0s3 3 0 4-5-1-8 0-3-3 0-4z", "M26 47c2-3 6-1 7-4s5-1 4 2-5 3-6 6-7-1-5-4z", "M41 38c3-1 4 1 7-1s4 2 1 4-7 1-9 1-2-3 1-4z", "M50 45c2-2 5-2 6-1 1 3-4 4-6 3-1 0-1-1 0-2z", "M15 51c2-1 4-1 5 0s-3 3-5 2-1-2 0-2z", "M22 38c2-1 5-1 5 1s-4 2-5 1-1-1 0-2z", "M38 48c1-1 3-1 4 0s-1 3-3 3-2-2-1-3z", "M23 29c3-2 6-1 9-3s4 1 2 3-8 1-10 2-3-1-1-2z", "M40 16c3-1 5 0 6 2s-2 3-4 2-4-3-2-4z", "M43 25c3-1 7-2 9 0s-3 3-5 2-6 0-4-2z", "M32 20c1-1 3-1 3 0s-3 2-3 0z"].map(d => q(d, "#41689c")).join(""),
-  fine3:
-    p("M32 25l28 1.500v13L32 40z", "#fbe08e") + p("M32 25l10 15v14L30 42z", "#f3cd6c")
-    + p("M4 25v15c0 10 18 17 38 14V40z", "#fffdf6") + p("M32 25l10 14.500C20 43 4 35 4 25 4 16 16 9 32 9s28 7 28 17z", "#fffdf6")
-    + l("M13 22c4-5 11-8 19-8M38 14.500c6 1 11 3 14 6M10 41c4 5 10 8 17 9", "#ddd5c2", 2.200)
-    + p("M37 50l23-7v11c0 3-4 3-5 5-1 3-4 2-5 0l-13-1z", "#fbe08e") + p("M37 50l13-13c7 0 11 2 11 6z", "#fffdf6"),
+  fine3: brie,
   fine4:
     p("M42 6l16 9v30l-10 8-8-10z", "#b5702c") + l("M50 18v3M50 26v3M50 34v3M55 21v3M55 29v3M55 37v3", "#7a4315", 2)
     + p("M42 6L30 14l-6 1-6 9-7 2-6 10v12l6 6 8-1 9 3 9-3 12-1z", "#fae49c") + p("M42 6L30 14l-6 1-6 9-7 2-6 10 10-2 8-5 9 1 9-6 8-2z", "#fff3c8")

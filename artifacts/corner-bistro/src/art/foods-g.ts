@@ -1,5 +1,6 @@
-import { INK, p, q, l, e, c, ne, r, nr, at, bean, egg1, bacon, sausage, fishShape, shrimp, ringPath } from "./kit.ts";
+import { INK, p, q, l, e, c, ne, r, nr, at, leaf, bean, egg1, bacon, sausage, fishShape, shrimp, ringPath } from "./kit.ts";
 import type { S } from "./kit.ts";
+import { drumstick } from "./foods-h.ts";
 
 // The dough chain (milk bottle, empty bottle, mixing bowl), the box of eggs, three
 // stalls and two bagels.
@@ -77,7 +78,7 @@ export default {
     + at(milkFull, 34, 17.500, 0.320)
     + p("M4 14C6 2 58 2 60 14c0 5-6 5-8 1-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 5-8 5-10 0-2 4-8 4-8-1z", "#d2504a")
     + q("M14 6.500c-2 3-2 6-2 8.500 2 5 8 5 10 0 0-4 1-7 2-10zM42 5c1 3 0 7 0 10 2 5 8 5 10 0 0-3-1-6-2-8.500z", "#fff6e2", 0.9)
-    + p("M6 38h52v14H6z", "#2f6f73") + nr(10, 42, 44, 7, 2, "#4f8f95") + r(3, 36, 58, 4.500, 2, "#e8bd6c") + at(bean, 24.500, 38, 0.230)
+    + p("M6 38h52v14H6z", "#2f6f73") + nr(10, 42, 44, 7, 2, "#4f8f95") + r(3, 36, 58, 4.500, 2, "#e8bd6c") + at(bean, 15.500, 38, 0.260) + at(leaf(0, 0, 1, 35), 31, 37, 0.300)
     + [17, 47].map(x => c(x, 54, 6, "#8a5233") + ne(x, 54, 2, 2, "#fbcf3e")).join(""),
   "g-cooler":
     p("M3 40L10 9c.5-3 2-4 5-4h34c3 0 4.500 1 5 4l7 31z", "#3d8fb0")
@@ -86,7 +87,7 @@ export default {
     + [16, 26, 36].map(x => at(egg1, x - 3, 8.500, 0.280)).join("")
     + at(bacon, 8.500, 19, 0.390) + at(sausage("#c9604f"), 31, 19, 0.400)
     + q("M42 10h5l6 27h-5z", "#fff", 0.45)
-    + r(3, 40, 58, 20, 4, "#2f7f9f") + r(9, 46, 46, 8, 3, "#8fcfe0"),
+    + r(3, 40, 58, 20, 4, "#2f7f9f") + r(9, 45, 46, 10, 3, "#8fcfe0") + at(drumstick, 18, 34, 0.440, 14),
   "g-fish":
     l("M8 34V14M56 34V14", INK, 4)
     + p("M3 46l3-13c.5-4 4-5 6-4 1-4 6-5 8-2 2-4 8-4 10-1 2-3 8-3 10 0 2-3 8-3 9 1 4-1 6 1 6.500 4 3 0 3 3 3.500 5l2 10z", "#cdeaf5")

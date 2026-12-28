@@ -17,7 +17,7 @@
  */
 const PREFIX = "corner-bistro-";
 /** Stamped by tools/render-art.mjs, so that new pictures count as a new worker. */
-const ART = "5d98cecbe2";
+const ART = "ae2b34615f";
 const CACHE = PREFIX + "v3";
 /** Go by address alone: a server's Vary header must not hide a saved file. */
 const SAME = { ignoreVary: true };
